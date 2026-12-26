@@ -1,0 +1,12 @@
+bin/
+obj/
+.tools/
+dist/
+.Agents/
+Objective.md
+*.user
+.env*
+*.pfx
+*.key
+*.log
+*.wixpdb

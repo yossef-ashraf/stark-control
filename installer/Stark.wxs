@@ -1,0 +1,20 @@
+﻿<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Package Name="Stark Dev" Manufacturer="Stark Dev" Version="0.2.2" UpgradeCode="8911A61D-72F5-4519-94A1-F77F22B315D8" Scope="perUser">
+<MajorUpgrade DowngradeErrorMessage="A newer version is installed."/>
+<Icon Id="Stark.ico" SourceFile="src\Brand\Stark.ico"/><Property Id="ARPPRODUCTICON" Value="Stark.ico"/>
+<MediaTemplate EmbedCab="yes"/>
+<StandardDirectory Id="LocalAppDataFolder">
+<Directory Id="INSTALLDIR" Name="Stark Dev">
+<Component Id="DesktopApp" Guid="05BA83BE-A174-4DBC-911E-CDBA489A691A">
+<File Id="Executable" Source="dist\app\StarkDev.exe"/>
+<Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Stark Dev" Target="[#Executable]" WorkingDirectory="INSTALLDIR"/>
+<RemoveFolder Id="Cleanup" On="uninstall"/>
+<RegistryValue Root="HKCU" Key="Software\StarkDev" Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
+</Component></Directory></StandardDirectory>
+<StandardDirectory Id="ProgramMenuFolder"/>
+<Feature Id="App"><ComponentRef Id="DesktopApp"/></Feature>
+</Package></Wix>
+
+
+
+

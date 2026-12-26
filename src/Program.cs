@@ -1,0 +1,88 @@
+﻿using System.Windows;
+using System.Threading;
+using System.Net.Http;
+namespace Stark;
+class Program
+{
+    [STAThread]
+    public static int Main(string[] args)
+    {
+#if DEBUG
+        if (args.Length == 3 && args[0] == "--check") return Check(args[1], args[2]).GetAwaiter().GetResult();
+#endif
+        using var mutex = new Mutex(true, @"Local\StarkDev.Desktop.01", out var first);
+        if (!first) { MessageBox.Show("Stark Dev is already running. Open it from the system tray."); return 0; }
+        try
+        {
+            var app = new Application();
+            return app.Run(new Desktop(new Catalog(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarkDev", "projects.json"))));
+        }
+        catch (Exception e) { MessageBox.Show(e.Message, "Stark Dev"); return 1; }
+    }
+#if DEBUG
+    static async Task<int> Check(string path, string output)
+    {
+        var a = Project.Read(path); var b = Project.Read(path); b.Domain = "second.test";
+        var proxy = new Proxy();
+        using var busy = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        using var http = new HttpClient(new HttpClientHandler { UseProxy = false });
+        try
+        {
+            busy.Start();
+            var taken = ((System.Net.IPEndPoint)busy.LocalEndpoint).Port;
+            a.Port = b.Port = taken;
+            var snapshot = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+            try
+            {
+                var catalog = new Catalog(snapshot);
+                catalog.Items.Add(a); catalog.Save();
+                if (new Catalog(snapshot).Items.Single().Domain != a.Domain) throw new Exception("Persistence");
+                a.Domain = "bad/input";
+                bool rejected = false;
+                try { a.Check(); } catch { rejected = true; }
+                if (!rejected) throw new Exception("Validation");
+                a.Domain = "first.test";
+            }
+            finally { File.Delete(snapshot); }
+            await proxy.Start(18891);
+            foreach (var p in new[] { a, b }) { p.Run = new Runner(p); p.Run.Start([a, b]); proxy.Register(p); }
+            async Task Wait(Project p)
+            {
+                for (int i = 0; i < 100 && !p.Run!.Ready; i++) { await Task.Delay(120); p.Run.Poll(); }
+                if (!p.Run!.Ready) throw new Exception(p.State + " " + p.Run.Log);
+            }
+            await Wait(a); await Wait(b);
+            if (a.Port == b.Port || a.Port == taken || b.Port == taken || a.Port == 0 || b.Port == 0) throw new Exception("Port collision");
+            async Task<string> Fetch(string domain)
+            {
+                using var msg = new HttpRequestMessage(HttpMethod.Get, "http://127.0.0.1:18891/");
+                msg.Headers.Host = domain;
+                using var response = await http.SendAsync(msg);
+                return (int)response.StatusCode + " " + await response.Content.ReadAsStringAsync();
+            }
+            foreach (var p in new[] { a, b }) if (await Fetch(p.Domain) != "200 Stark fixture " + p.Port) throw new Exception("Routing");
+            foreach (var p in new[] { a, b }) if (await Fetch(p.LocalAlias) != "200 Stark fixture " + p.Port) throw new Exception("Alias");
+            if (!(await Fetch("unknown.test")).StartsWith("404")) throw new Exception("unknown host");
+            var pending = a.Run!.StopAsync();
+            if (!await a.Run.StopAsync() || !await pending || a.State != "Stopped") throw new Exception(a.Run.Log);
+            if (!b.Run!.Ready || !(await Fetch(a.Domain)).StartsWith("503")) throw new Exception("Isolation");
+            using var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, a.Port); probe.Start(); probe.Stop();
+            a.Run = new Runner(a); a.Run.Start([a, b]); await Wait(a);
+            if (!await a.Run.StopAsync()) throw new Exception(a.Run.Log);
+            a.Run = new Runner(a); a.Run.Start([a, b]);
+            if (a.State != "Starting" || !await a.Run.StopAsync() || !b.Run.Ready) throw new Exception("Stop during start");
+            File.WriteAllText(output, $"PASS persistence / invalid domain / parallel / conflict / routing / localhost alias / unknown host / double stop / stop during start / isolation / restart : {a.Port}, {b.Port}");
+            return 0;
+        }
+        catch (Exception e) { File.WriteAllText(output, e.ToString()); return 1; }
+        finally { if (a.Run != null) await a.Run.StopAsync(); if (b.Run != null) await b.Run.StopAsync(); await proxy.Close(); }
+    }
+#endif
+}
+
+
+
+
+
+
+

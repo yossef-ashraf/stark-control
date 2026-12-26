@@ -1,0 +1,1 @@
+{"name":"stark-fixture","scripts":{"dev":"node server.cjs"}}
