@@ -5,7 +5,7 @@
 <h1 align="center">Stark Dev</h1>
 
 <p align="center">
-  <strong>A Windows workspace for running local sites, inspecting ports, managing PostgreSQL and capturing development mail.</strong><br/>
+  <strong>A Windows workspace for running local sites, managing PHP/Node/multi-stack runtimes, controlling PostgreSQL/MySQL/Redis, trusted local HTTPS, and capturing development mail.</strong><br/>
   Automatic port allocation · <code>.test</code> / <code>.localhost</code> reverse proxy · Isolated Windows Job Object process control
 </p>
 
@@ -13,14 +13,14 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-A4573F?style=flat-square" alt="Windows x64" />
   <img src="https://img.shields.io/badge/Framework-.NET%208%20WPF-413933?style=flat-square" alt=".NET 8 WPF" />
   <img src="https://img.shields.io/badge/Proxy-YARP%202.3-9F523B?style=flat-square" alt="YARP Reverse Proxy" />
-  <img src="https://img.shields.io/badge/Version-0.4.1%20Preview-23704F?style=flat-square" alt="Version 0.4.1" />
+  <img src="https://img.shields.io/badge/Version-0.5.0%20Preview-23704F?style=flat-square" alt="Version 0.5.0" />
 </p>
 
 ---
 
 ## Windows environment preview
 
-Start several trusted projects together, choose a per-project runtime, and check which process owns a port. The environment pages include PHP and Node discovery, static sites, PostgreSQL tools, optional HTTPS preview, Mailpit, project files, diagnostics, and configuration snapshots.
+Start several trusted projects together, choose any project stack & runtime version manually (Node.js, PHP, Laravel, Static Nginx/Apache/Caddy, Django, Go, Rust), control PostgreSQL, MySQL and Redis with one-click TablePlus & CLI access, sync `.test` domains to `hosts`, enable trusted local HTTPS via a Local Dev CA, capture mail with Mailpit, and inspect ports & logs from one native desktop window.
 
 See the [setup and recovery guide](docs/environment.md) and [verification matrix](docs/verification.md) for tested combinations and limits.
 
@@ -107,6 +107,8 @@ dotnet tool install wix --tool-path .tools --version 5.0.2
 - [x] Windows Job Object process isolation and background `Stop`
 - [x] Built-in YARP reverse proxy with `.test` / `.localhost` routing and WebSocket/HMR forwarding
 - [x] Custom brand identity, Grid/List views, System Tray, and `EXE` / `MSI` packaging
-- [ ] Local HTTPS with trusted local certificates
+- [x] Database controls for PostgreSQL, MySQL & Redis with TablePlus, CLI, and Quick Services bar
+- [x] Manual project stack/runtime/port selection + Herd/ServBay-style grouped Runtimes page (`Set default`, `php.ini`, `Extensions`, `Assign…`)
+- [x] Local HTTPS with CurrentUser Local Dev CA (`Trust Local CA` / `Remove Local CA`) and safe `.test` `hosts` sync
 - [ ] Isolated MSI install / upgrade / uninstall verification
 - [ ] Code signing for release binaries

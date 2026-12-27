@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Win32;
 namespace Stark;
 record FileEntry(string Name, string Type, long? Bytes, DateTime Modified)
 {
@@ -11,11 +12,11 @@ static class TextConfig
 {
     public static void Validate(string root, string path)
     {
-        if (!Inventory.Inside(path, root) || !Regex.IsMatch(Path.GetFileName(path), @"\A[\w.-]+\.(json|ini|toml|txt|yaml|yml|conf|md|xml)\z", RegexOptions.IgnoreCase)) throw new IOException("Choose a supported project text file.");
+        if (!Inventory.Inside(path, root) || !Regex.IsMatch(Path.GetFileName(path), @"\A[\w.-]+\.(json|ini|toml|txt|yaml|yml|conf|md|xml|php|ts|tsx|js|jsx|mjs|cjs|css|scss|html|htm|sql|sh|ps1|bat|cmd|htaccess|editorconfig|gitignore|example|sample)\z", RegexOptions.IgnoreCase)) throw new IOException("Choose a supported project text file.");
         for (string? p = path; p != null && !p.Equals(root, StringComparison.OrdinalIgnoreCase); p = Path.GetDirectoryName(p))
             if (File.GetAttributes(p).HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Editing through links is disabled.");
         var info = new FileInfo(path);
-        if (info.Length > 524288 || Regex.IsMatch(info.Name, "secret|credential|password|private|^\\.env", RegexOptions.IgnoreCase)) throw new IOException("Large or sensitive file. Use your external editor.");
+        if (info.Length > 524288 || Regex.IsMatch(info.Name, "secret|credential|password|private|^\\.env(?!\\.(example|sample)$)", RegexOptions.IgnoreCase)) throw new IOException("Large or sensitive file. Use your external editor.");
     }
     public static string Read(string root, string path)
     {
@@ -51,7 +52,7 @@ partial class Desktop
         var p = Selected!;
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(p.Folder)), current = root;
         var layout = new DockPanel { Margin = new Thickness(18) };
-        var win = new Window { Title = p.Name + "   /   Files", Owner = this, Background = Background, Icon = Icon, Content = layout, Width = 850, Height = 560, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var win = new Window { Title = p.Name + "   /   Files", Owner = this, Background = Background, Icon = Icon, Content = layout, Width = 880, Height = 560, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         var address = new TextBlock { Margin = new Thickness(0, 0, 0, 12), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold };
         DockPanel.SetDock(address, Dock.Top); layout.Children.Add(address);
         var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) }; DockPanel.SetDock(bar, Dock.Top); layout.Children.Add(bar);
@@ -111,8 +112,17 @@ partial class Desktop
         }
         grid.MouseDoubleClick += (_, _) => Safe(OpenEntry);
         ButtonFor("Up", () => { if (current != root) ShowFolder(Path.GetDirectoryName(current)!); });
-        ButtonFor("Open", OpenEntry); ButtonFor("Explorer", () => Shell(current)); ButtonFor("Copy path", () => Clipboard.SetText(SelectedPath()));
+        ButtonFor("Open", OpenEntry);
+        ButtonFor("VS Code", () => Shell("vscode://file/" + SelectedPath().Replace('\\', '/')));
+        ButtonFor("Explorer", () => Shell(current));
+        ButtonFor("Copy path", () => Clipboard.SetText(SelectedPath()));
         ButtonFor("Terminal", () => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/D") { UseShellExecute = true, WorkingDirectory = current }));
+        ButtonFor("Warp", () =>
+        {
+            using var entry = Registry.ClassesRoot.OpenSubKey("warp");
+            if (entry?.GetValue("URL Protocol") == null) throw new IOException("Warp URI handler unavailable.");
+            Shell("warp://action/new_tab?path=" + Uri.EscapeDataString(current));
+        });
         ShowFolder(root); win.ShowDialog();
     });
 }

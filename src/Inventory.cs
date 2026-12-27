@@ -3,17 +3,55 @@ using System.Net.NetworkInformation;
 using System.Text.Json;
 namespace Stark;
 
-record Tool(string Name, string Path, string Source, string Version);
+record Tool(string Name, string Path, string Source, string Version)
+{
+    public string Display => string.IsNullOrWhiteSpace(Version) ? $"{Name} · {Source}" : $"{Name} {Version} · {Source}";
+}
+
 record Database(string Name, string Type, string Version, int Port, string BinPath, string DBPath, string ConfigPath)
 {
     public string Exe(string name) => Path.Combine(BinPath, "bin", name + ".exe");
+    public string FindExe(string name)
+    {
+        var inBin = Path.Combine(BinPath, "bin", name + ".exe");
+        if (File.Exists(inBin)) return inBin;
+        var inRoot = Path.Combine(BinPath, name + ".exe");
+        return File.Exists(inRoot) ? inRoot : inBin;
+    }
     public string Address => "127.0.0.1:" + Port;
+    public string ConnectionUri => Type switch
+    {
+        "postgresql" => $"postgresql://postgres@127.0.0.1:{Port}/postgres",
+        "mysql" => $"mysql://root@127.0.0.1:{Port}",
+        "redis" => $"redis://127.0.0.1:{Port}",
+        _ => $"127.0.0.1:{Port}"
+    };
+    public string ConfigFile => Type switch
+    {
+        "postgresql" => Path.Combine(DBPath, "postgresql.conf"),
+        "mysql" => Path.Combine(DBPath, "mysql.cnf"),
+        "redis" => Path.Combine(DBPath, "redis.conf"),
+        _ => ConfigPath
+    };
     public bool ValidPostgres => Type == "postgresql" && Port is > 1023 and <= 65535 &&
         Inventory.Inside(BinPath, Path.Combine(Inventory.DB, "Binaries", "postgresql")) &&
         (Inventory.Inside(DBPath, Path.Combine(Inventory.DB, "Engines", "postgresql")) || Inventory.Inside(DBPath, Path.Combine(Inventory.Home, "Clusters"))) &&
         File.Exists(Exe("pg_ctl")) && File.Exists(Path.Combine(DBPath, "PG_VERSION")) &&
         File.ReadAllText(Path.Combine(DBPath, "PG_VERSION")).Trim() == Version.Split('.')[0];
+
+    public bool ValidMysql => Type == "mysql" && Port is > 1023 and <= 65535 &&
+        Inventory.Inside(BinPath, Path.Combine(Inventory.DB, "Binaries", "mysql")) &&
+        Inventory.Inside(DBPath, Path.Combine(Inventory.DB, "Engines", "mysql")) &&
+        File.Exists(FindExe("mysqld")) && Directory.Exists(DBPath);
+
+    public bool ValidRedis => Type == "redis" && Port is > 1023 and <= 65535 &&
+        Inventory.Inside(BinPath, Path.Combine(Inventory.DB, "Binaries", "redis")) &&
+        Inventory.Inside(DBPath, Path.Combine(Inventory.DB, "Engines", "redis")) &&
+        File.Exists(FindExe("redis-server")) && Directory.Exists(DBPath);
+
+    public bool Supported => ValidPostgres || ValidMysql || ValidRedis;
 }
+
 static class Inventory
 {
     public static readonly string User = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -26,6 +64,19 @@ static class Inventory
     public static string[] Folders(string path)
     {
         try { return Directory.GetDirectories(path); } catch (IOException) { return []; } catch (UnauthorizedAccessException) { return []; }
+    }
+    public static string? TablePlusPath()
+    {
+        foreach (var p in new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "TablePlus", "TablePlus.exe"),
+            Path.Combine(Local, "Programs", "TablePlus", "TablePlus.exe"),
+            Runner.Find("TablePlus.exe") ?? ""
+        })
+        {
+            if (!string.IsNullOrEmpty(p) && File.Exists(p)) return p;
+        }
+        return null;
     }
     public static List<Database> Databases()
     {
@@ -51,6 +102,7 @@ static class Inventory
         Add("Nginx", @"C:\Program Files\Herd\resources\app.asar.unpacked\resources\bin\nginx\nginx.exe", "Herd");
         Add("Nginx", @"C:\ServBay\packages\nginx\nginx.exe", "ServBay");
         Add("Warp", @"C:\Program Files\Warp\warp.exe", "Windows");
+        if (TablePlusPath() is string tp) Add("TablePlus", tp, "Windows");
         Add("Mailpit", LocalMail.Binary, "Stark Dev");
         foreach (var dir in Folders(Path.Combine(User, ".rustup", "toolchains"))) Add("Rust", Path.Combine(dir, "bin", "cargo.exe"), "rustup", Path.GetFileName(dir));
         foreach (var dir in Folders(Path.Combine(Local, "Programs", "Python"))) Add("Python", Path.Combine(dir, "python.exe"), "Windows");
@@ -69,7 +121,7 @@ static class Inventory
     {
         var to = Path.Combine(Home, "Backups", DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
         Directory.CreateDirectory(to);
-        foreach (var f in new[] { Path.Combine(Home, "projects.json"), Hosts, Path.Combine(DB, "Data", "DBEngines.json"), Path.Combine(Herd, "config", "valet", "config.json") })
+        foreach (var f in new[] { Path.Combine(Home, "projects.json"), Path.Combine(Home, "settings.json"), Hosts, Path.Combine(DB, "Data", "DBEngines.json"), Path.Combine(Herd, "config", "valet", "config.json") })
             if (File.Exists(f)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)));
         return to;
     }

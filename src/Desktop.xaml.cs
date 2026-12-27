@@ -17,7 +17,11 @@ partial class Desktop : Window
         catalog = data; foreach (var project in data.Items) project.RepairLegacyChoice(); InitializeComponent(); SetPage("All");
         tray.ContextMenuStrip = new Forms.ContextMenuStrip();
         tray.ContextMenuStrip.Items.Add("Show Stark Dev", null, (_, _) => Restore());
-        tray.ContextMenuStrip.Items.Add("Stop all", null, (_, _) => StopAll(this, new()));
+        tray.ContextMenuStrip.Items.Add("Databases", null, (_, _) => { Restore(); SetPage("Databases"); });
+        tray.ContextMenuStrip.Items.Add("Runtimes", null, (_, _) => { Restore(); SetPage("Runtime"); });
+        tray.ContextMenuStrip.Items.Add("Mailpit", null, (_, _) => { Restore(); SetPage("Mail"); });
+        tray.ContextMenuStrip.Items.Add(new Forms.ToolStripSeparator());
+        tray.ContextMenuStrip.Items.Add("Stop all projects", null, (_, _) => StopAll(this, new()));
         tray.ContextMenuStrip.Items.Add("Exit", null, (_, _) => Close());
         tray.DoubleClick += (_, _) => Restore(); tray.Visible = true;
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
@@ -33,6 +37,7 @@ partial class Desktop : Window
                 catch (Exception ex) { Debug.WriteLine(ex); }
             }
             timer.Start(); Update();
+            _ = LoadQuickServices();
             await Task.WhenAll(catalog.Items.Select(ResolveAddress));
         };
         string[] states = [];
@@ -110,8 +115,9 @@ partial class Desktop : Window
         }
         Heading.Text = name switch { "Live" => "Running", "Runtime" => "Runtimes", "Output" => "Logs", "All" => "Applications", _ => name };
         Tools.Visibility = ViewTools.Visibility = Projects.Visibility = InCenter ? Visibility.Collapsed : Visibility.Visible;
+        if (QuickServicesBorder != null) QuickServicesBorder.Visibility = !InCenter && QuickServices.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         RuntimePanel.Visibility = InCenter ? Visibility.Visible : Visibility.Collapsed;
-        if (InCenter) { CenterSearch.Clear(); CenterScroll.ScrollToTop(); _ = LoadCenter(); } else revision++;
+        if (InCenter) { CenterSearch.Clear(); CenterScroll.ScrollToTop(); _ = LoadCenter(); } else { revision++; _ = LoadQuickServices(); }
         ShowLogs(name == "Output");
         ApplyLayout();
         Refresh(current);
@@ -165,26 +171,150 @@ partial class Desktop : Window
     {
         if (old?.State is "Running" or "Starting" or "Stopping" or "Stop failed") throw new Exception("Stop the project before editing.");
         var panel = new StackPanel { Margin = new Thickness(22) };
-        var dialog = new Window { Title = "Project settings", Background = Background, Foreground = Foreground, Icon = Icon, Owner = this, Width = 480, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, MaxHeight = SystemParameters.WorkArea.Height - 30, ResizeMode = ResizeMode.NoResize };
-        void Label(string txt) => panel.Children.Add(new TextBlock { Text = txt, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 9, 0, 5) });
+        var dialog = new Window { Title = "Project settings", Background = Background, Foreground = Foreground, Icon = Icon, Owner = this, Width = 520, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, MaxHeight = SystemParameters.WorkArea.Height - 30, ResizeMode = ResizeMode.NoResize };
+        TextBlock Label(string txt) { var tb = new TextBlock { Text = txt, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 9, 0, 5), FontWeight = FontWeights.Medium }; panel.Children.Add(tb); return tb; }
         TextBox Field(string title, string value) { Label(title); var box = new TextBox { Text = value, Padding = new Thickness(6) }; panel.Children.Add(box); return box; }
-        Label(p.Framework + "  /  " + p.Folder);
+
+        panel.Children.Add(new TextBlock { Text = p.Folder, Foreground = ColorOf("#655B53"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
         var name = Field("Project name", old?.Name ?? p.Name);
-        var domain = Field("Local domain", old?.Domain ?? p.Domain);
-        var category = Field("Category", old?.Category ?? "");
-        var manager = Field("Package manager", old?.Manager ?? p.Manager);
-        Label("Package script");
-        var script = new ComboBox { ItemsSource = p.Scripts.Where(Project.IsServerScript).ToArray(), SelectedItem = old?.Script ?? p.Script, Padding = new Thickness(5) }; panel.Children.Add(script);
-        if (p.Native) for (int i = panel.Children.Count - 4; i < panel.Children.Count; i++) panel.Children[i].Visibility = Visibility.Collapsed;
-        Label(p.Framework == "Static" ? "Web server executable (nginx, httpd or caddy)" : p.Native ? p.Runtime + " executable" : "Node directory (leave blank for PATH)");
-        var node = new ComboBox { IsEditable = true, Padding = new Thickness(6), ItemsSource = Inventory.Scan().Where(t => p.Framework == "Static" ? t.Name is "Nginx" or "Caddy" or "Apache" : t.Name == p.Runtime).Select(t => p.Native ? t.Path : Path.GetDirectoryName(t.Path)).Distinct().ToList(), Text = p.Native ? old?.RuntimePath ?? p.RuntimePath : old?.NodeFolder ?? "" };
-        panel.Children.Add(node);
-        Label(p.Native ? "Start runs trusted code. PHP serves public/. Go and Rust must bind to HOST and PORT." : "Start executes the chosen package script and its hooks. Use trusted folders.");
-        var save = new Button { Style = (Style)FindResource("Primary"), Content = "Save project", Padding = new Thickness(10), Margin = new Thickness(0, 12, 0, 0) };
+        var domain = Field("Local domain (.test)", old?.Domain ?? p.Domain);
+        var category = Field("Category (optional)", old?.Category ?? "");
+        var portBox = Field("Preferred port (0 = Auto)", (old?.Port ?? p.Port).ToString());
+
+        Label("Project type / stack");
+        var detectedNodeFramework = !p.Native ? p.Framework : (old is { Native: false } ? old.Framework : "Node.js");
+        var stackOptions = new List<(string Label, string Framework)>
+        {
+            ($"Node.js ({detectedNodeFramework})", detectedNodeFramework),
+            ("PHP (built-in server)", "PHP"),
+            ("Laravel (PHP)", "Laravel"),
+            ("Static site (Nginx / Apache / Caddy)", "Static"),
+            ("Django (Python)", "Django"),
+            ("Go", "Go"),
+            ("Rust", "Rust")
+        };
+        var currentFramework = old?.Framework ?? p.Framework;
+        var stackBox = new ComboBox { ItemsSource = stackOptions.Select(x => x.Label).ToList(), Padding = new Thickness(6) };
+        int stackIdx = stackOptions.FindIndex(x => x.Framework.Equals(currentFramework, StringComparison.OrdinalIgnoreCase));
+        stackBox.SelectedIndex = stackIdx >= 0 ? stackIdx : 0;
+        panel.Children.Add(stackBox);
+
+        var managerLabel = Label("Package manager");
+        var manager = new ComboBox { IsEditable = true, ItemsSource = new[] { "npm", "pnpm", "yarn", "bun" }, Text = old?.Manager ?? p.Manager, Padding = new Thickness(6) };
+        panel.Children.Add(manager);
+
+        var scriptLabel = Label("Package script (dev server)");
+        var serverScripts = p.Scripts.Where(Project.IsServerScript).ToArray();
+        var script = new ComboBox { IsEditable = true, ItemsSource = serverScripts.Length > 0 ? serverScripts : p.Scripts, Text = old?.Script ?? p.Script, Padding = new Thickness(6) };
+        panel.Children.Add(script);
+
+        var runtimeLabel = Label("Runtime executable");
+        var runtimeRow = new DockPanel();
+        var browseBtn = new Button { Content = "Browse…", Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(6, 0, 0, 0) };
+        DockPanel.SetDock(browseBtn, Dock.Right);
+        var runtimeBox = new ComboBox { IsEditable = true, Padding = new Thickness(6) };
+        runtimeRow.Children.Add(browseBtn);
+        runtimeRow.Children.Add(runtimeBox);
+        panel.Children.Add(runtimeRow);
+
+        var noteLabel = new TextBlock { Foreground = ColorOf("#655B53"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), FontSize = 12 };
+        panel.Children.Add(noteLabel);
+
+        var allTools = Inventory.Scan();
+        var displayToPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        void SyncStackUi(bool initial = false)
+        {
+            var fw = stackOptions[Math.Max(0, stackBox.SelectedIndex)].Framework;
+            bool isNative = fw is "PHP" or "Laravel" or "Static" or "Django" or "Go" or "Rust";
+            var vis = isNative ? Visibility.Collapsed : Visibility.Visible;
+            managerLabel.Visibility = manager.Visibility = scriptLabel.Visibility = script.Visibility = vis;
+
+            string rtName = fw switch { "Laravel" => "PHP", "Django" => "Python", "Static" => "Static", _ => isNative ? fw : "Node.js" };
+            runtimeLabel.Text = fw == "Static" ? "Web server executable (Nginx, Apache or Caddy)" : isNative ? $"{rtName} version / executable" : "Node.js version / directory (blank uses PATH)";
+            noteLabel.Text = isNative ? "Start runs trusted code using the selected runtime. PHP serves public/ (or project root). Go and Rust bind to HOST and PORT." : "Start executes the chosen package script and its hooks. Use trusted folders.";
+
+            displayToPath.Clear();
+            var matching = allTools.Where(t => fw == "Static" ? t.Name is "Nginx" or "Caddy" or "Apache" : t.Name == rtName).ToList();
+            var items = new List<string>();
+            if (!isNative) items.Add("");
+            foreach (var t in matching)
+            {
+                var targetPath = isNative ? t.Path : System.IO.Path.GetDirectoryName(t.Path) ?? "";
+                var label = $"{t.Display}  —  {targetPath}";
+                if (displayToPath.TryAdd(label, targetPath)) items.Add(label);
+            }
+            runtimeBox.ItemsSource = items;
+
+            if (initial)
+            {
+                var existing = isNative ? (old?.RuntimePath ?? p.RuntimePath) : (old?.NodeFolder ?? "");
+                if (string.IsNullOrWhiteSpace(existing))
+                {
+                    var def = settings.GetDefault(rtName);
+                    if (def != "") existing = isNative ? def : System.IO.Path.GetDirectoryName(def) ?? "";
+                }
+                var matchLabel = displayToPath.FirstOrDefault(kv => kv.Value.Equals(existing, StringComparison.OrdinalIgnoreCase)).Key;
+                runtimeBox.Text = matchLabel ?? existing;
+            }
+            else
+            {
+                var def = settings.GetDefault(rtName);
+                var defVal = def == "" ? "" : (isNative ? def : System.IO.Path.GetDirectoryName(def) ?? "");
+                var matchLabel = displayToPath.FirstOrDefault(kv => kv.Value.Equals(defVal, StringComparison.OrdinalIgnoreCase)).Key;
+                runtimeBox.Text = matchLabel ?? (items.FirstOrDefault(x => x != "") ?? "");
+            }
+        }
+
+        browseBtn.Click += (_, _) =>
+        {
+            var fw = stackOptions[Math.Max(0, stackBox.SelectedIndex)].Framework;
+            bool isNative = fw is "PHP" or "Laravel" or "Static" or "Django" or "Go" or "Rust";
+            if (isNative)
+            {
+                var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Executable|*.exe" };
+                if (dlg.ShowDialog(dialog) == true) runtimeBox.Text = dlg.FileName;
+            }
+            else
+            {
+                var dlg = new Microsoft.Win32.OpenFolderDialog();
+                if (dlg.ShowDialog(dialog) == true) runtimeBox.Text = dlg.FolderName;
+            }
+        };
+
+        stackBox.SelectionChanged += (_, _) => SyncStackUi(false);
+        SyncStackUi(true);
+
+        var save = new Button { Style = (Style)FindResource("Primary"), Content = "Save project", Padding = new Thickness(10), Margin = new Thickness(0, 14, 0, 0) };
         panel.Children.Add(save);
         save.Click += (_, _) => Safe(() =>
         {
-            p.Name = name.Text.Trim(); p.Domain = domain.Text.Trim().ToLowerInvariant(); p.Manager = manager.Text.Trim(); p.Script = script.Text; p.Category = category.Text.Trim(); if (p.Native) p.RuntimePath = node.Text.Trim(); else p.NodeFolder = node.Text.Trim(); p.Port = old?.Port ?? 0; p.InGroup = old?.InGroup ?? false;
+            var fw = stackOptions[Math.Max(0, stackBox.SelectedIndex)].Framework;
+            if (!int.TryParse(portBox.Text.Trim(), out var parsedPort) || parsedPort < 0) throw new Exception("Enter 0 for Auto port or a valid port number.");
+            p.Framework = fw;
+            p.Name = name.Text.Trim();
+            p.Domain = domain.Text.Trim().ToLowerInvariant();
+            p.Category = category.Text.Trim();
+            p.Port = parsedPort;
+            p.InGroup = old?.InGroup ?? false;
+
+            var chosenRuntime = runtimeBox.Text.Trim();
+            if (displayToPath.TryGetValue(chosenRuntime, out var mapped)) chosenRuntime = mapped;
+
+            if (p.Native)
+            {
+                p.Manager = fw;
+                p.Script = "serve";
+                p.RuntimePath = chosenRuntime;
+                p.NodeFolder = "";
+            }
+            else
+            {
+                p.Manager = manager.Text.Trim();
+                p.Script = script.Text.Trim();
+                p.NodeFolder = chosenRuntime;
+                p.RuntimePath = "";
+            }
             p.Check();
             if (p.Name == "" || catalog.Items.Any(x => x != old && (x.Domain == p.Domain || x.Folder.Equals(p.Folder, StringComparison.OrdinalIgnoreCase)))) throw new Exception("Enter a unique domain and folder, and a non-empty name.");
             var before = catalog.Items.ToList();

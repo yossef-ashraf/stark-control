@@ -69,7 +69,7 @@
 <DockPanel>
 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,4,0,34"><Image Source="Brand/mark.png" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"/><TextBlock Margin="11,0,0,0" Text="Stark Dev" VerticalAlignment="Center" FontSize="20" FontWeight="Bold"/></StackPanel>
 <StackPanel DockPanel.Dock="Bottom" Margin="14,0,0,0">
-<TextBlock Text="Stark Dev   /   0.4.1" Foreground="#57504A" FontSize="12"/>
+<TextBlock Text="Stark Dev   /   0.5.0" Foreground="#57504A" FontSize="12"/>
 <TextBlock Text="Local development" Margin="0,5,0,0" Foreground="#776358" FontSize="12"/></StackPanel>
 <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Name="Navigation">
 <Button x:Name="AllNav" Style="{StaticResource Nav}" Tag="All" Click="Navigate"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" VerticalAlignment="Center" Margin="0,0,13,0"/><TextBlock Text="Applications" FontWeight="SemiBold"/></StackPanel></Button>
@@ -95,7 +95,9 @@
 <Grid><TextBlock Name="Hint" Text="Search projects" Foreground="#82756A" VerticalAlignment="Center" IsHitTestVisible="False"/>
 <TextBox x:Name="Search" TextChanged="Filter" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" AutomationProperties.Name="Search projects"/></Grid></DockPanel></Border>
 </DockPanel>
-<Border Grid.Row="1" BorderBrush="#E6DED4" BorderThickness="0,0,0,1" Padding="0,19,0,14" Margin="0,0,6,18">
+<Grid Grid.Row="1" Margin="0,0,6,14">
+<StackPanel>
+<Border BorderBrush="#E6DED4" BorderThickness="0,0,0,1" Padding="0,19,0,14">
 <DockPanel>
 <StackPanel x:Name="ViewTools" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
 <Button Content="Start projects…" Click="StartAll" Style="{StaticResource Primary}"/><Button x:Name="StopAllButton" Content="Stop all" Click="StopAll"/>
@@ -104,6 +106,14 @@
 </StackPanel>
 <StackPanel><TextBlock Name="Heading" Text="Applications" FontSize="25" FontWeight="Bold"/><TextBlock Name="Summary" Foreground="#57504A" Margin="0,5,0,0"/></StackPanel>
 </DockPanel></Border>
+<Border x:Name="QuickServicesBorder" Visibility="Collapsed" Margin="0,12,0,0">
+<DockPanel>
+<Button DockPanel.Dock="Right" Content="↻" ToolTip="Refresh services" Padding="8,4" Margin="6,0,0,6" VerticalAlignment="Top" Click="RefreshQuickServices"/>
+<WrapPanel x:Name="QuickServices"/>
+</DockPanel>
+</Border>
+</StackPanel>
+</Grid>
 <Grid Grid.Row="2">
 <ListBox x:Name="Projects" Tag="270" SizeChanged="ResizeCards" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Tile}" ItemTemplate="{StaticResource GridProject}" ItemsPanel="{StaticResource Cards}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" SelectionChanged="SelectProject"/>
 <TextBlock x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#57504A"/>

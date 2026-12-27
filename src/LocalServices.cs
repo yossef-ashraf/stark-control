@@ -19,6 +19,7 @@ record Listener(string Network, string Address, int Port, int Pid, string Owner,
         return result.OrderBy(r => r.Port).ToList();
     }
 }
+
 static class Commands
 {
     public static ProcessStartInfo Info(string exe, params string[] args)
@@ -43,10 +44,42 @@ static class Commands
         if (p.ExitCode != 0) throw new IOException(Path.GetFileName(exe) + " returned " + p.ExitCode + ". Check connectivity, credentials and permissions.");
         return (await output).Trim();
     }
+    public static void OpenTablePlus(Database db)
+    {
+        var tp = Inventory.TablePlusPath();
+        if (tp != null)
+        {
+            Process.Start(new ProcessStartInfo(tp) { UseShellExecute = false, ArgumentList = { db.ConnectionUri } });
+            return;
+        }
+        Process.Start(new ProcessStartInfo(db.ConnectionUri) { UseShellExecute = true });
+    }
+    public static void OpenDatabaseCli(Database db)
+    {
+        var cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+        string line = db.Type switch
+        {
+            "postgresql" => $"\"{db.Exe("psql")}\" -h 127.0.0.1 -p {db.Port} -U postgres -X -d postgres",
+            "mysql" => $"\"{db.FindExe("mysql")}\" -h 127.0.0.1 -P {db.Port} -u root",
+            "redis" => $"\"{db.FindExe("redis-cli")}\" -h 127.0.0.1 -p {db.Port}",
+            _ => throw new IOException("No CLI available for " + db.Type)
+        };
+        Process.Start(new ProcessStartInfo(cmd, $"/K \"{line}\"") { UseShellExecute = true, WorkingDirectory = db.DBPath });
+    }
+    public static async Task<(string IniPath, string Extensions)> InspectPhp(string phpExe)
+    {
+        var iniOut = await Run(phpExe, "--ini");
+        var loaded = Regex.Match(iniOut, @"Loaded Configuration File:\s*(.+)").Groups[1].Value.Trim();
+        if (loaded.Equals("(none)", StringComparison.OrdinalIgnoreCase)) loaded = "";
+        var mods = await Run(phpExe, "-m");
+        return (loaded, mods);
+    }
 }
+
 class Postgres
 {
     readonly Dictionary<string, (int Pid, DateTime Started)> managed = new(StringComparer.OrdinalIgnoreCase);
+
     public static bool Matches(Database db, Listener? row)
     {
         if (row == null || !db.ValidPostgres || row.Port != db.Port || row.Network != "TCP" || !db.Exe("postgres").Equals(row.Image, StringComparison.OrdinalIgnoreCase)) return false;
@@ -55,30 +88,85 @@ class Postgres
         var lines = File.ReadLines(pid).Take(4).ToArray();
         return lines.Length == 4 && lines[0] == row.Pid.ToString() && Path.GetFullPath(lines[1]).Equals(Path.GetFullPath(db.DBPath), StringComparison.OrdinalIgnoreCase) && lines[3] == db.Port.ToString();
     }
+    public static bool MatchesEngine(Database db, Listener? row)
+    {
+        if (row == null || row.Port != db.Port || row.Network != "TCP") return false;
+        if (db.ValidPostgres) return Matches(db, row);
+        if (db.ValidMysql) return db.FindExe("mysqld").Equals(row.Image, StringComparison.OrdinalIgnoreCase);
+        if (db.ValidRedis) return db.FindExe("redis-server").Equals(row.Image, StringComparison.OrdinalIgnoreCase);
+        return false;
+    }
     public bool Owned(Database db, Listener row)
     {
         if (!managed.TryGetValue(db.DBPath, out var saved) || saved.Pid != row.Pid) return false;
-        using var p = Process.GetProcessById(row.Pid); return p.StartTime == saved.Started && Matches(db, row);
+        try { using var p = Process.GetProcessById(row.Pid); return p.StartTime == saved.Started && MatchesEngine(db, row); }
+        catch { return false; }
     }
     static void Guard(Database db)
     {
-        if (!db.ValidPostgres || Process.GetProcessesByName("DBngin").Length > 0) throw new IOException("Check this instance and close DBngin first.");
+        if (!db.Supported || Process.GetProcessesByName("DBngin").Length > 0) throw new IOException("Check this instance and close DBngin first.");
     }
     public async Task Start(Database db)
     {
         Guard(db);
-        if (Inventory.PortBusy(db.Port) || File.Exists(Path.Combine(db.DBPath, "postmaster.pid"))) throw new IOException("Port or PID file in use. No automatic cleanup.");
-        var log = Path.Combine(Inventory.Home, "Logs"); Directory.CreateDirectory(log);
-        await Commands.Run(db.Exe("pg_ctl"), "start", "-w", "-t", "30", "-D", db.DBPath, "-l", Path.Combine(log, "postgres-" + db.Port + ".log"), "-o", "-h 127.0.0.1 -p " + db.Port);
-        var row = (await Listener.Read()).FirstOrDefault(r => Matches(db, r)) ?? throw new IOException("Unable to confirm instance identity.");
-        using var p = Process.GetProcessById(row.Pid); managed[db.DBPath] = (row.Pid, p.StartTime);
+        if (Inventory.PortBusy(db.Port)) throw new IOException("Port " + db.Port + " is already in use.");
+        if (db.ValidPostgres)
+        {
+            if (File.Exists(Path.Combine(db.DBPath, "postmaster.pid"))) throw new IOException("Port or PID file in use. No automatic cleanup.");
+            var log = Path.Combine(Inventory.Home, "Logs"); Directory.CreateDirectory(log);
+            await Commands.Run(db.Exe("pg_ctl"), "start", "-w", "-t", "30", "-D", db.DBPath, "-l", Path.Combine(log, "postgres-" + db.Port + ".log"), "-o", "-h 127.0.0.1 -p " + db.Port);
+        }
+        else if (db.ValidMysql)
+        {
+            var si = Commands.Info(db.FindExe("mysqld"));
+            si.CreateNoWindow = true;
+            if (File.Exists(db.ConfigFile)) si.ArgumentList.Add("--defaults-file=" + db.ConfigFile);
+            si.ArgumentList.Add("--datadir=" + db.DBPath);
+            si.ArgumentList.Add("--bind-address=127.0.0.1");
+            si.ArgumentList.Add("--port=" + db.Port);
+            Process.Start(si);
+        }
+        else if (db.ValidRedis)
+        {
+            var si = Commands.Info(db.FindExe("redis-server"));
+            si.CreateNoWindow = true;
+            si.WorkingDirectory = db.DBPath;
+            if (File.Exists(db.ConfigFile)) si.ArgumentList.Add(db.ConfigFile);
+            si.ArgumentList.Add("--bind"); si.ArgumentList.Add("127.0.0.1");
+            si.ArgumentList.Add("--port"); si.ArgumentList.Add(db.Port.ToString());
+            si.ArgumentList.Add("--dir"); si.ArgumentList.Add(db.DBPath);
+            Process.Start(si);
+        }
+        Listener? row = null;
+        for (int i = 0; i < 40; i++)
+        {
+            row = (await Listener.Read()).FirstOrDefault(r => MatchesEngine(db, r));
+            if (row != null) break;
+            await Task.Delay(300);
+        }
+        if (row == null) throw new IOException("Unable to confirm " + db.Type + " instance identity on port " + db.Port + ".");
+        using var p = Process.GetProcessById(row.Pid);
+        managed[db.DBPath] = (row.Pid, p.StartTime);
     }
-    public async Task Stop(Database db)
+    public async Task Stop(Database db, bool allowVerifiedExternal = false)
     {
         Guard(db);
-        var row = (await Listener.Read()).FirstOrDefault(r => Matches(db, r));
-        if (row == null || !Owned(db, row)) throw new IOException("Not started by this session.");
-        await Commands.Run(db.Exe("pg_ctl"), "stop", "-w", "-t", "30", "-D", db.DBPath, "-m", "smart");
+        var row = (await Listener.Read()).FirstOrDefault(r => MatchesEngine(db, r));
+        if (row == null) return;
+        if (!allowVerifiedExternal && !Owned(db, row)) throw new IOException("Not started by this session.");
+        if (db.ValidPostgres)
+        {
+            await Commands.Run(db.Exe("pg_ctl"), "stop", "-w", "-t", "30", "-D", db.DBPath, "-m", "smart");
+        }
+        else if (db.ValidMysql)
+        {
+            await Commands.Run(db.FindExe("mysqladmin"), "-h", "127.0.0.1", "-P", db.Port.ToString(), "-u", "root", "shutdown");
+        }
+        else if (db.ValidRedis)
+        {
+            await Commands.Run(db.FindExe("redis-cli"), "-h", "127.0.0.1", "-p", db.Port.ToString(), "shutdown");
+        }
+        for (int i = 0; i < 25 && Inventory.PortBusy(db.Port); i++) await Task.Delay(200);
         managed.Remove(db.DBPath);
     }
     public static async Task<string[]> Connection(Database db)

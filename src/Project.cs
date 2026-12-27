@@ -27,7 +27,7 @@ public sealed class Project
         "Nginx" => "-c stark.conf",
         "Caddy" => "run --config stark.conf --adapter caddyfile",
         "Apache" => "-X -d . -f stark.conf",
-        "PHP" => $"-S 127.0.0.1:{port} -t public",
+        "PHP" => Directory.Exists(Path.Combine(Folder, "public")) ? $"-S 127.0.0.1:{port} -t public" : $"-S 127.0.0.1:{port} -t .",
         "Python" => $"manage.py runserver 127.0.0.1:{port} --noreload",
         "Go" => "run .",
         "Rust" => "run --offline",
@@ -68,34 +68,45 @@ public sealed class Project
             return (words.Length == 1 ? words[0][..Math.Min(2, words[0].Length)] : string.Concat(words.Select(w => w[0]))).ToUpperInvariant();
         }
     }
-    [JsonIgnore] public string Tint => Framework switch { "next" => "#282421", "vite" => "#F7DFD1", "@nestjs/core" => "#F7E5E0", _ => "#E4EDDF" };
-    [JsonIgnore] public string Ink => Framework switch { "next" => "#FAF7F2", "vite" => "#9F523B", "@nestjs/core" => "#9F3E37", _ => "#406143" };
-    public static bool Supported(string folder) => new[] { "package.json", "index.html", "public/index.php", "manage.py", "go.mod", "Cargo.toml" }.Any(f => File.Exists(Path.Combine(folder, f)));
+    [JsonIgnore] public string Tint => Framework switch { "next" => "#282421", "vite" => "#F7DFD1", "@nestjs/core" => "#F7E5E0", "PHP" or "Laravel" => "#E6E4F5", "Go" => "#DCF0F5", "Rust" => "#F5E4DC", "Django" => "#E0EFE6", _ => "#E4EDDF" };
+    [JsonIgnore] public string Ink => Framework switch { "next" => "#FAF7F2", "vite" => "#9F523B", "@nestjs/core" => "#9F3E37", "PHP" or "Laravel" => "#4A438A", "Go" => "#1B6B82", "Rust" => "#9A4226", "Django" => "#1F6B48", _ => "#406143" };
+    public static bool Supported(string folder) => new[] { "package.json", "index.html", "index.php", "public/index.php", "manage.py", "go.mod", "Cargo.toml" }.Any(f => File.Exists(Path.Combine(folder, f)));
     public static Project Read(string folder)
     {
         var file = Path.Combine(folder, "package.json");
+        var settings = AppSettings.Load();
         bool Exists(string f) => File.Exists(Path.Combine(folder, f));
-        string kind = Exists("public/index.php") ? (Exists("artisan") ? "Laravel" : "PHP") : Exists("manage.py") ? "Django" : Exists("go.mod") ? "Go" : Exists("Cargo.toml") ? "Rust" : !Exists("package.json") && Exists("index.html") ? "Static" : "";
+        string kind = Exists("public/index.php") || Exists("index.php") ? (Exists("artisan") ? "Laravel" : "PHP") : Exists("manage.py") ? "Django" : Exists("go.mod") ? "Go" : Exists("Cargo.toml") ? "Rust" : !Exists("package.json") && Exists("index.html") ? "Static" : "";
         if (kind != "")
         {
             var name = new DirectoryInfo(folder).Name;
             var site = new Project { Folder = Path.GetFullPath(folder), Name = name, Domain = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-') + ".test", Framework = kind, Manager = kind, Scripts = ["serve"], Script = "serve" };
-            site.RuntimePath = kind == "Django" && Exists(".venv/Scripts/python.exe") ? Path.Combine(folder, ".venv", "Scripts", "python.exe") : Inventory.Scan().FirstOrDefault(t => site.Framework == "Static" ? t.Name is "Nginx" or "Caddy" or "Apache" : t.Name == site.Runtime)?.Path ?? "";
+            var preferred = settings.GetDefault(site.Runtime);
+            site.RuntimePath = kind == "Django" && Exists(".venv/Scripts/python.exe") ? Path.Combine(folder, ".venv", "Scripts", "python.exe")
+                : preferred != "" ? preferred
+                : Inventory.Scan().FirstOrDefault(t => site.Framework == "Static" ? t.Name is "Nginx" or "Caddy" or "Apache" : t.Name == site.Runtime)?.Path ?? "";
+            if (Exists("package.json"))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllBytes(file));
+                if (doc.RootElement.TryGetProperty("scripts", out var scripts)) site.Scripts = scripts.EnumerateObject().Select(x => x.Name).Where(ValidScript).ToArray();
+            }
             return site;
         }
-        if (!File.Exists(file)) throw new Exception("Choose a project with index.html, package.json, public/index.php, manage.py, go.mod or Cargo.toml.");
-        using var doc = JsonDocument.Parse(File.ReadAllBytes(file));
-        var root = doc.RootElement;
+        if (!File.Exists(file)) throw new Exception("Choose a project with index.html, package.json, index.php, public/index.php, manage.py, go.mod or Cargo.toml.");
+        using var pkgDoc = JsonDocument.Parse(File.ReadAllBytes(file));
+        var root = pkgDoc.RootElement;
         var p = new Project { Folder = Path.GetFullPath(folder) };
         p.Name = root.TryGetProperty("name", out var n) ? n.GetString() ?? "" : Path.GetFileName(folder);
         p.Domain = Regex.Replace(p.Name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-') + ".test";
         bool Has(string f) => File.Exists(Path.Combine(folder, f));
         p.Manager = root.TryGetProperty("packageManager", out var m) ? m.GetString()!.Split('@')[0] :
         Has("pnpm-lock.yaml") ? "pnpm" : Has("yarn.lock") ? "yarn" : Has("bun.lock") || Has("bun.lockb") ? "bun" : "npm";
-        if (root.TryGetProperty("scripts", out var scripts)) p.Scripts = scripts.EnumerateObject().Select(x => x.Name).Where(ValidScript).ToArray();
+        if (root.TryGetProperty("scripts", out var pkgScripts)) p.Scripts = pkgScripts.EnumerateObject().Select(x => x.Name).Where(ValidScript).ToArray();
         p.Script = new[] { "dev", "start:dev", "dev:frontend", "serve", "start" }.FirstOrDefault(p.Scripts.Contains) ?? "";
         bool Uses(string dep) => new[] { "dependencies", "devDependencies" }.Any(key => root.TryGetProperty(key, out var deps) && deps.TryGetProperty(dep, out _));
         p.Framework = new[] { "next", "nuxt", "astro", "@sveltejs/kit", "@angular/core", "@nestjs/core", "@remix-run/dev", "vite", "express", "fastify", "hono", "koa", "react", "vue", "svelte" }.FirstOrDefault(Uses) ?? "Node.js";
+        var defaultNode = settings.GetDefault("Node.js");
+        if (defaultNode != "") p.NodeFolder = Path.GetDirectoryName(defaultNode) ?? "";
         return p;
     }
     public static bool IsServerScript(string name) => name is "dev" or "start" or "serve" or "start:dev" or "dev:frontend" or "dev:web" or "dev:server" or "dev:backend" or "dev:platform" or "preview";
@@ -113,15 +124,23 @@ public sealed class Project
     public void Check()
     {
         if (!Regex.IsMatch(Domain, @"\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.test\z")) throw new Exception("Use a unique name like sample.test");
+        if (Port != 0 && Port is < 1024 or > 65535) throw new Exception("Port must be 0 (Auto) or between 1024 and 65535.");
         if (Native)
         {
-            if (Read(Folder).Framework != Framework || Script != "serve") throw new IOException("Project type changed. Review Settings.");
+            if (Script == "") Script = "serve";
             if (!Path.IsPathFullyQualified(RuntimePath) || !File.Exists(RuntimePath) || !Path.GetFileName(RuntimePath).Equals(Binary, StringComparison.OrdinalIgnoreCase)) throw new IOException("Select " + Binary + " in Settings.");
-            if (Runtime == "PHP" && (File.GetAttributes(Path.Combine(Folder, "public")).HasFlag(FileAttributes.ReparsePoint) || File.Exists(Path.Combine(Folder, "public", ".env")))) throw new IOException("Use a public folder without secrets or redirection.");
+            var pub = Path.Combine(Folder, "public");
+            if (Runtime == "PHP" && Directory.Exists(pub) && (File.GetAttributes(pub).HasFlag(FileAttributes.ReparsePoint) || File.Exists(Path.Combine(pub, ".env")))) throw new IOException("Use a public folder without secrets or redirection.");
             return;
         }
+        if (!File.Exists(Path.Combine(Folder, "package.json"))) throw new Exception("Node.js mode requires package.json in the project folder.");
         if (!IsServerScript(Script)) throw new Exception("Choose a development server script in Settings. Maintenance scripts cannot be started.");
-        if (Manager is not ("npm" or "pnpm" or "yarn" or "bun") || !ValidScript(Script) || !Read(Folder).Scripts.Contains(Script)) throw new Exception("Choose an existing package script and a supported manager.");
+        if (Manager is not ("npm" or "pnpm" or "yarn" or "bun") || !ValidScript(Script)) throw new Exception("Choose an existing package script and a supported manager.");
+        using (var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Folder, "package.json"))))
+        {
+            if (!doc.RootElement.TryGetProperty("scripts", out var sc) || !sc.TryGetProperty(Script, out _))
+                throw new Exception("Choose an existing package script in package.json.");
+        }
         if (NodeFolder != "" && !File.Exists(Path.Combine(NodeFolder, "node.exe"))) throw new Exception("Choose a directory containing node.exe.");
     }
 }
