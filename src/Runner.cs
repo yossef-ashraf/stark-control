@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Sockets;
 namespace Stark;
 sealed public class Runner(Project p)
@@ -43,7 +43,7 @@ sealed public class Runner(Project p)
     void StartChild(Service service)
     {
         var pkg = service.Package;
-        var manager = Find(pkg.Manager + ".cmd", pkg.NodeFolder) ?? Find(pkg.Manager + ".exe", pkg.NodeFolder) ?? throw new Exception("Cannot find " + pkg.Manager + " on PATH.");
+        var manager = pkg.Native ? pkg.RuntimePath : Find(pkg.Manager + ".cmd", pkg.NodeFolder) ?? Find(pkg.Manager + ".exe", pkg.NodeFolder) ?? throw new Exception("Cannot find " + pkg.Manager + " on PATH.");
         if (manager.IndexOfAny(['%', '!', '"', '\r', '\n']) >= 0) throw new Exception("Unsupported package manager path.");
         var si = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/D /Q")
         {
@@ -54,8 +54,11 @@ sealed public class Runner(Project p)
             RedirectStandardError = true,
             CreateNoWindow = true
         };
+        if (pkg.Framework == "Static") si.WorkingDirectory = StaticServer.Prepare(pkg, service.Port);
         service.Configure(si, plan, p);
-        if (pkg.NodeFolder != "") si.Environment["PATH"] = pkg.NodeFolder + ";" + si.Environment["PATH"];
+        if (pkg.Framework == "Go") { si.Environment["GOTOOLCHAIN"] = "local"; si.Environment["GOPROXY"] = "off"; }
+        if (pkg.Native) si.Environment["PATH"] = Path.GetDirectoryName(manager) + ";" + si.Environment["PATH"];
+        else if (pkg.NodeFolder != "") si.Environment["PATH"] = pkg.NodeFolder + ";" + si.Environment["PATH"];
         var flags = service.Script == "dev" ? pkg.Framework switch
         {
             "vite" or "astro" or "nuxt" or "@sveltejs/kit" => $"--host 127.0.0.1 --port {service.Port}",
@@ -70,7 +73,7 @@ sealed public class Runner(Project p)
         try { job.Attach(shell); } catch { shell.StandardInput.Close(); throw; }
         shell.BeginOutputReadLine(); shell.BeginErrorReadLine();
         Write($"[{service.Label}] {pkg.Command} {flags} PORT={service.Port}");
-        shell.StandardInput.WriteLine($"\"{manager}\" run {service.Script} {flags}");
+        shell.StandardInput.WriteLine(pkg.Native ? $"\"{manager}\" {pkg.NativeArgs(service.Port)}" : $"\"{manager}\" run {service.Script} {flags}");
         shell.StandardInput.Close();
     }
     public void Poll()

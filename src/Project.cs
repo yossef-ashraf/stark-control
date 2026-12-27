@@ -1,4 +1,4 @@
-﻿global using System;
+global using System;
 global using System.IO;
 global using System.Linq;
 global using System.Collections.Generic;
@@ -17,6 +17,22 @@ public sealed class Project
     public string Manager { get; set; } = "npm";
     public string Script { get; set; } = "dev";
     public string Domain { get; set; } = "";
+    public string Category { get; set; } = "";
+    public string RuntimePath { get; set; } = "";
+    [JsonIgnore] public bool Native => Framework is "PHP" or "Laravel" or "Static" or "Django" or "Go" or "Rust";
+    [JsonIgnore] public string Runtime => Framework switch { "Static" => Path.GetFileName(RuntimePath).ToLowerInvariant() switch { "caddy.exe" => "Caddy", "httpd.exe" => "Apache", _ => "Nginx" }, "Laravel" => "PHP", "Django" => "Python", _ => Native ? Framework : "Node.js" };
+    [JsonIgnore] public string Binary => Runtime switch { "Caddy" => "caddy.exe", "Apache" => "httpd.exe", "Nginx" => "nginx.exe", "PHP" => "php.exe", "Python" => "python.exe", "Rust" => "cargo.exe", "Go" => "go.exe", _ => "node.exe" };
+    public string NativeArgs(int port) => Runtime switch
+    {
+        "Nginx" => "-c stark.conf",
+        "Caddy" => "run --config stark.conf --adapter caddyfile",
+        "Apache" => "-X -d . -f stark.conf",
+        "PHP" => $"-S 127.0.0.1:{port} -t public",
+        "Python" => $"manage.py runserver 127.0.0.1:{port} --noreload",
+        "Go" => "run .",
+        "Rust" => "run --offline",
+        _ => throw new InvalidOperationException()
+    };
     public string NodeFolder { get; set; } = "";
     public bool InGroup { get; set; }
     public int Port { get; set; }
@@ -39,8 +55,8 @@ public sealed class Project
         BrowserAddress = host + (proxyPort == 80 ? "" : ":" + proxyPort);
     }
     [JsonIgnore] public string Address => Port == 0 ? "Auto" : $":{Port}";
-    [JsonIgnore] public string Command => $"{Manager} run {Script}";
-    [JsonIgnore] public string Detail => $"{Framework}   /   {Command}";
+    [JsonIgnore] public string Command => Native ? Binary + " " + NativeArgs(Port).Replace("127.0.0.1:0", "127.0.0.1:<auto>") : $"{Manager} run {Script}";
+    [JsonIgnore] public string Detail => (Category == "" ? "" : Category + "   /   ") + Platform + "   /   " + Command;
     [JsonIgnore] public string Platform => Framework switch { "next" => "Next.js", "vite" => "Vite", "@nestjs/core" => "NestJS", _ => Framework };
     [JsonIgnore]
     public string Initial
@@ -54,10 +70,20 @@ public sealed class Project
     }
     [JsonIgnore] public string Tint => Framework switch { "next" => "#282421", "vite" => "#F7DFD1", "@nestjs/core" => "#F7E5E0", _ => "#E4EDDF" };
     [JsonIgnore] public string Ink => Framework switch { "next" => "#FAF7F2", "vite" => "#9F523B", "@nestjs/core" => "#9F3E37", _ => "#406143" };
+    public static bool Supported(string folder) => new[] { "package.json", "index.html", "public/index.php", "manage.py", "go.mod", "Cargo.toml" }.Any(f => File.Exists(Path.Combine(folder, f)));
     public static Project Read(string folder)
     {
         var file = Path.Combine(folder, "package.json");
-        if (!File.Exists(file)) throw new Exception("Choose a folder containing package.json.");
+        bool Exists(string f) => File.Exists(Path.Combine(folder, f));
+        string kind = Exists("public/index.php") ? (Exists("artisan") ? "Laravel" : "PHP") : Exists("manage.py") ? "Django" : Exists("go.mod") ? "Go" : Exists("Cargo.toml") ? "Rust" : !Exists("package.json") && Exists("index.html") ? "Static" : "";
+        if (kind != "")
+        {
+            var name = new DirectoryInfo(folder).Name;
+            var site = new Project { Folder = Path.GetFullPath(folder), Name = name, Domain = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-') + ".test", Framework = kind, Manager = kind, Scripts = ["serve"], Script = "serve" };
+            site.RuntimePath = kind == "Django" && Exists(".venv/Scripts/python.exe") ? Path.Combine(folder, ".venv", "Scripts", "python.exe") : Inventory.Scan().FirstOrDefault(t => site.Framework == "Static" ? t.Name is "Nginx" or "Caddy" or "Apache" : t.Name == site.Runtime)?.Path ?? "";
+            return site;
+        }
+        if (!File.Exists(file)) throw new Exception("Choose a project with index.html, package.json, public/index.php, manage.py, go.mod or Cargo.toml.");
         using var doc = JsonDocument.Parse(File.ReadAllBytes(file));
         var root = doc.RootElement;
         var p = new Project { Folder = Path.GetFullPath(folder) };
@@ -86,9 +112,16 @@ public sealed class Project
     static bool ValidScript(string s) => Regex.IsMatch(s, @"\A[a-zA-Z0-9_][a-zA-Z0-9_:.-]*\z");
     public void Check()
     {
+        if (!Regex.IsMatch(Domain, @"\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.test\z")) throw new Exception("Use a unique name like sample.test");
+        if (Native)
+        {
+            if (Read(Folder).Framework != Framework || Script != "serve") throw new IOException("Project type changed. Review Settings.");
+            if (!Path.IsPathFullyQualified(RuntimePath) || !File.Exists(RuntimePath) || !Path.GetFileName(RuntimePath).Equals(Binary, StringComparison.OrdinalIgnoreCase)) throw new IOException("Select " + Binary + " in Settings.");
+            if (Runtime == "PHP" && (File.GetAttributes(Path.Combine(Folder, "public")).HasFlag(FileAttributes.ReparsePoint) || File.Exists(Path.Combine(Folder, "public", ".env")))) throw new IOException("Use a public folder without secrets or redirection.");
+            return;
+        }
         if (!IsServerScript(Script)) throw new Exception("Choose a development server script in Settings. Maintenance scripts cannot be started.");
         if (Manager is not ("npm" or "pnpm" or "yarn" or "bun") || !ValidScript(Script) || !Read(Folder).Scripts.Contains(Script)) throw new Exception("Choose an existing package script and a supported manager.");
-        if (!Regex.IsMatch(Domain, @"\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.test\z")) throw new Exception("Use a unique name like sample.test");
         if (NodeFolder != "" && !File.Exists(Path.Combine(NodeFolder, "node.exe"))) throw new Exception("Choose a directory containing node.exe.");
     }
 }

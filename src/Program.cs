@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Threading;
 using System.Net.Http;
 namespace Stark;
@@ -8,6 +8,13 @@ class Program
     public static int Main(string[] args)
     {
 #if DEBUG
+        if (args.SequenceEqual(new[] { "--preview" }) || args.SequenceEqual(new[] { "--check-ui" }))
+        {
+            var preview = new Application();
+            var window = new Desktop(new Catalog(Path.Combine(Path.GetTempPath(), "StarkPreview-" + Guid.NewGuid() + ".json"))) { Title = "Stark Dev Preview" };
+            if (args[0] == "--check-ui") window.ContentRendered += window.VerifyPanels;
+            return preview.Run(window);
+        }
         if (args.Length == 3 && args[0] == "--check") return Check(args[1], args[2]).GetAwaiter().GetResult();
 #endif
         using var mutex = new Mutex(true, @"Local\StarkDev.Desktop.01", out var first);
@@ -52,6 +59,7 @@ class Program
                 if (!p.Run!.Ready) throw new Exception(p.State + " " + p.Run.Log);
             }
             await Wait(a); await Wait(b);
+            var checks = await EnvironmentChecks.Run(proxy, a, path, Wait, Fetch);
             if (a.Port == b.Port || a.Port == taken || b.Port == taken || a.Port == 0 || b.Port == 0) throw new Exception("Port collision");
             async Task<string> Fetch(string domain)
             {
@@ -90,7 +98,7 @@ class Program
                 }
             }
             finally { await pair.Run.StopAsync(); }
-            File.WriteAllText(output, $"PASS safe script selection / two-service project / group stop / persistence / invalid domain / parallel / conflict / routing / localhost alias / unknown host / double stop / stop during start / isolation / restart : {a.Port}, {b.Port}");
+            File.WriteAllText(output, $"PASS {checks} / safe script selection / two-service project / group stop / persistence / invalid domain / parallel / conflict / routing / localhost alias / unknown host / double stop / stop during start / isolation / restart : {a.Port}, {b.Port}");
             return 0;
         }
         catch (Exception e) { File.WriteAllText(output, e.ToString()); return 1; }

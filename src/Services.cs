@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Sockets;
 using System.Net.NetworkInformation;
 namespace Stark;
@@ -9,7 +9,7 @@ internal record Service(Project Package, string Script, string Label)
 {
     public int Port { get; set; }
     public bool IsApi => Package.Framework == "@nestjs/core";
-    public string Description => $"{Label}: {Package.Manager} run {Script}  ({Package.Folder})";
+    public string Description => $"{Label}: {Package.Command}  ({Package.Folder})";
     public static Service[] Plan(Project root)
     {
         root.Check();

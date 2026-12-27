@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Automation;
@@ -37,7 +37,7 @@ internal partial class LaunchPicker : Window
             var label = new StackPanel();
             content.Children.Add(label);
             label.Children.Add(new TextBlock { Text = p.Name, FontWeight = FontWeights.SemiBold, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Paint(issue == null ? "#26211D" : "#645D55") });
-            var commands = string.Join("    +    ", plan.Select(s => s.Package.Manager + " run " + s.Script));
+            var commands = string.Join("    +    ", plan.Select(s => s.Package.Native ? s.Package.Command + "   ·   " + s.Package.RuntimePath : s.Package.Command));
             label.Children.Add(new TextBlock { Text = issue ?? commands, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Paint(issue == null ? "#695F57" : "#89552D"), FontSize = 12, Margin = new Thickness(0, 3, 0, 0) });
             item.ToolTip = issue == null ? string.Join("\n", plan.Select(s => s.Description)) : p.Folder + "\n" + issue;
             ToolTipService.SetShowOnDisabled(item, true);
@@ -91,7 +91,7 @@ internal partial class LaunchPicker : Window
         if (group) foreach (var row in rows) row.Project.InGroup = row.Check.IsChecked == true;
         DialogResult = true;
     }
-    static void CheckTools(Service service, Project root)
+    internal static void CheckTools(Service service, Project root)
     {
         var pkg = service.Package;
         var tool = pkg.Framework switch { "next" => "next", "vite" => "vite", "@nestjs/core" => "nest", _ => null };

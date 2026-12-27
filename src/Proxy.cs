@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -7,40 +7,41 @@ using System.Net;
 using System.Net.Http;
 using System.Collections.Concurrent;
 namespace Stark;
-sealed class Proxy
+sealed partial class Proxy
 {
     readonly ConcurrentDictionary<string, Project> routes = new(StringComparer.OrdinalIgnoreCase);
     readonly HttpMessageInvoker client = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.Zero });
     WebApplication? app;
     public void Register(Project p) { routes[p.Domain] = p; routes[p.LocalAlias] = p; }
     public void Remove(Project p) { routes.TryRemove(p.Domain, out _); routes.TryRemove(p.LocalAlias, out _); }
-    public async Task Start(int port = 80)
+    public async Task Start(int port = 80) => app = await Listen(port);
+    async Task<WebApplication> Listen(int port, Action<Microsoft.AspNetCore.Server.Kestrel.Core.ListenOptions>? setup = null, HashSet<string>? names = null)
     {
         var builder = WebApplication.CreateEmptyBuilder(new() { ApplicationName = typeof(Proxy).Assembly.FullName });
-        builder.WebHost.UseKestrel(o => o.Listen(IPAddress.Loopback, port));
+        builder.WebHost.UseKestrel(o => o.Listen(IPAddress.Loopback, port, l => setup?.Invoke(l)));
         builder.Logging.ClearProviders();
         builder.Services.AddHttpForwarder();
-        app = builder.Build();
+        var app = builder.Build();
         var forward = app.Services.GetRequiredService<IHttpForwarder>();
         app.UseWebSockets();
         app.Run(async context =>
         {
             var host = context.Request.Host.Host;
-            if (!routes.TryGetValue(host, out var p)) { context.Response.StatusCode = 404; return; }
+            if ((names != null && !names.Contains(host)) || !routes.TryGetValue(host, out var p)) { context.Response.StatusCode = 404; return; }
             if (p.Run?.Ready != true) { context.Response.StatusCode = 503; return; }
             var target = "http://127.0.0.1:" + p.Port;
             var headers = context.Request.Headers;
             // Translate only a same-origin browser request for this exact local route.
-            if (string.Equals(headers.Origin.ToString(), "http://" + context.Request.Host.Value, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(headers.Origin.ToString(), context.Request.Scheme + "://" + context.Request.Host.Value, StringComparison.OrdinalIgnoreCase))
                 headers.Origin = target;
             headers.Remove("Forwarded");
             headers["X-Forwarded-Host"] = context.Request.Host.Value;
-            headers["X-Forwarded-Proto"] = "http";
+            headers["X-Forwarded-Proto"] = context.Request.Scheme;
             headers.Remove("X-Forwarded-For");
             var error = await forward.SendAsync(context, target, client, new ForwarderRequestConfig { ActivityTimeout = TimeSpan.FromMinutes(10) }, HttpTransformer.Default);
             if (error != ForwarderError.None && !context.RequestAborted.IsCancellationRequested) p.Run?.Write("Proxy: " + error);
         });
-        try { await app.StartAsync(); } catch { await app.DisposeAsync(); app = null; throw; }
+        try { await app.StartAsync(); return app; } catch { await app.DisposeAsync(); throw; }
     }
-    public async Task Close() { if (app != null) await app.DisposeAsync(); client.Dispose(); }
+    public async Task Close() { await DisableTls(); if (app != null) await app.DisposeAsync(); client.Dispose(); }
 }
