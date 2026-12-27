@@ -1,0 +1,1 @@
+{"name":"fixture-api","scripts":{"start:dev":"node ../../server.cjs"}}

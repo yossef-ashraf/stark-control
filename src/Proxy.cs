@@ -44,5 +44,3 @@ sealed class Proxy
     }
     public async Task Close() { if (app != null) await app.DisposeAsync(); client.Dispose(); }
 }
-
-

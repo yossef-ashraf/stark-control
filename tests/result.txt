@@ -1,1 +1,1 @@
-PASS persistence / invalid domain / parallel / conflict / routing / localhost alias / unknown host / double stop / stop during start / isolation / restart : 3001, 3002
+PASS safe script selection / two-service project / group stop / persistence / invalid domain / parallel / conflict / routing / localhost alias / unknown host / double stop / stop during start / isolation / restart : 3001, 3003

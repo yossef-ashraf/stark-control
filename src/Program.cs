@@ -71,7 +71,26 @@ class Program
             if (!await a.Run.StopAsync()) throw new Exception(a.Run.Log);
             a.Run = new Runner(a); a.Run.Start([a, b]);
             if (a.State != "Starting" || !await a.Run.StopAsync() || !b.Run.Ready) throw new Exception("Stop during start");
-            File.WriteAllText(output, $"PASS persistence / invalid domain / parallel / conflict / routing / localhost alias / unknown host / double stop / stop during start / isolation / restart : {a.Port}, {b.Port}");
+            var maintenance = Project.Read(Path.Combine(path, "maintenance"));
+            if (maintenance.Script != "" || Project.IsServerScript("keys:generate")) throw new Exception("Unsafe script selection");
+            var pair = Project.Read(Path.Combine(path, "pair"));
+            pair.Run = new Runner(pair);
+            try
+            {
+                pair.Run.Start([a, b, pair]); await Wait(pair);
+                var ports = pair.Run.Reservations.ToArray();
+                if (ports.Length != 2 || ports.Append(b.Port).Distinct().Count() != 3) throw new Exception("Shared port");
+                foreach (var port in ports)
+                    if (await http.GetStringAsync($"http://127.0.0.1:{port}") != "Stark fixture " + port) throw new Exception("Paired service missing");
+                if (!await pair.Run.StopAsync() || !b.Run.Ready) throw new Exception("Group isolation");
+                foreach (var port in ports)
+                {
+                    using var released = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+                    released.Start();
+                }
+            }
+            finally { await pair.Run.StopAsync(); }
+            File.WriteAllText(output, $"PASS safe script selection / two-service project / group stop / persistence / invalid domain / parallel / conflict / routing / localhost alias / unknown host / double stop / stop during start / isolation / restart : {a.Port}, {b.Port}");
             return 0;
         }
         catch (Exception e) { File.WriteAllText(output, e.ToString()); return 1; }
@@ -79,10 +98,3 @@ class Program
     }
 #endif
 }
-
-
-
-
-
-
-

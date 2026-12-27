@@ -4,7 +4,11 @@ namespace Stark;
 sealed public class Runner(Project p)
 {
     readonly Job job = new();
-    Process? shell;
+    readonly List<Process> children = [];
+    Service[] plan = [];
+    DateTime launched, lastHealthy;
+    public IEnumerable<int> Reservations => State is "Starting" or "Running" or "Stopping" or "Stop failed" ? plan.Select(s => s.Port) : [];
+    public string Ports => string.Join("  ·  ", plan.Select(s => s.Label + " :" + s.Port));
     public string State { get; private set; } = "Stopped";
     readonly Queue<string> lines = new();
     public string Log { get { lock (lines) return string.Join(Environment.NewLine, lines); } }
@@ -18,53 +22,78 @@ sealed public class Runner(Project p)
         }
     }
     public static string? Find(string name, string extra = "") => new[] { extra }.Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';')).Select(x => x.Trim('"')).Where(Path.IsPathFullyQualified).Select(x => Path.Combine(x, name)).FirstOrDefault(File.Exists);
-    public bool Ready => State == "Running" && job.Owns(p.Port);
+    public bool Ready => State == "Running" && plan.Length > 0 && plan.All(service => job.Owns(service.Port));
     public void Start(IEnumerable<Project> projects)
+    {
+        try { StartPlan(projects, Service.Plan(p)); }
+        catch (Exception e) { Write(e.Message); _ = StopAsync("Failed"); }
+    }
+    internal void StartPlan(IEnumerable<Project> projects, Service[] services)
     {
         try
         {
-            p.Check();
-            var manager = Find(p.Manager + ".cmd", p.NodeFolder) ?? Find(p.Manager + ".exe", p.NodeFolder) ?? throw new Exception($"Cannot find {p.Manager} on PATH.");
-            if (manager.IndexOfAny(['%', '!', '"', '\r', '\n']) >= 0) throw new Exception("Unsupported package manager path.");
-            // Windows can permit a loopback bind alongside an existing wildcard listener.
-            var occupied = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(x => x.Port).ToHashSet();
-            var candidates = Enumerable.Range(3000, 1000).Prepend(p.Port).Where(x => x >= 3000 && x < 4000);
-            p.Port = candidates.FirstOrDefault(port =>
-            {
-                if (occupied.Contains(port)) return false;
-                if (projects.Any(x => x != p && x.Run?.State is ("Starting" or "Running" or "Stopping" or "Stop failed") && x.Port == port)) return false;
-                try { using var l = new TcpListener(IPAddress.Loopback, port); l.ExclusiveAddressUse = true; l.Start(); return true; } catch (SocketException) { return false; }
-            });
-            if (p.Port == 0) throw new Exception("Ports 3000–3999 are busy.");
-            var si = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/D /Q") { WorkingDirectory = p.Folder, UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
-            si.Environment["PORT"] = p.Port.ToString(); si.Environment["HOST"] = "127.0.0.1";
-            if (p.NodeFolder != "") si.Environment["PATH"] = p.NodeFolder + ";" + si.Environment["PATH"];
-            var flags = p.Script == "dev" ? p.Framework switch
-            {
-                "vite" or "astro" or "nuxt" or "@sveltejs/kit" => $"--host 127.0.0.1 --port {p.Port}",
-                "next" => $"--hostname 127.0.0.1 --port {p.Port}",
-                _ => ""
-            } : "";
-            if (flags != "" && p.Manager == "npm") flags = "-- " + flags;
-            shell = new Process { StartInfo = si };
-            shell.OutputDataReceived += (_, e) => Write(e.Data); shell.ErrorDataReceived += (_, e) => Write(e.Data);
-            shell.Start();
-            // No project code is sent until Windows confirms job membership.
-            job.Attach(shell);
-            shell.BeginOutputReadLine(); shell.BeginErrorReadLine();
-            Write($"> {p.Command} {flags}   PORT={p.Port}");
-            shell.StandardInput.WriteLine($"\"{manager}\" run {p.Script} {flags}");
-            shell.StandardInput.Close();
+            plan = services;
+            Service.Reserve(plan, p, projects);
+            launched = lastHealthy = DateTime.UtcNow;
             State = "Starting";
+            foreach (var service in plan.Reverse()) StartChild(service);
         }
         catch (Exception e) { Write(e.Message); _ = StopAsync("Failed"); }
+    }
+    void StartChild(Service service)
+    {
+        var pkg = service.Package;
+        var manager = Find(pkg.Manager + ".cmd", pkg.NodeFolder) ?? Find(pkg.Manager + ".exe", pkg.NodeFolder) ?? throw new Exception("Cannot find " + pkg.Manager + " on PATH.");
+        if (manager.IndexOfAny(['%', '!', '"', '\r', '\n']) >= 0) throw new Exception("Unsupported package manager path.");
+        var si = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/D /Q")
+        {
+            WorkingDirectory = pkg.Folder,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        service.Configure(si, plan, p);
+        if (pkg.NodeFolder != "") si.Environment["PATH"] = pkg.NodeFolder + ";" + si.Environment["PATH"];
+        var flags = service.Script == "dev" ? pkg.Framework switch
+        {
+            "vite" or "astro" or "nuxt" or "@sveltejs/kit" => $"--host 127.0.0.1 --port {service.Port}",
+            "next" => $"--hostname 127.0.0.1 --port {service.Port}",
+            _ => ""
+        } : "";
+        if (flags != "" && pkg.Manager == "npm") flags = "-- " + flags;
+        var shell = new Process { StartInfo = si };
+        void Capture(object sender, DataReceivedEventArgs e) { if (e.Data != null) Write($"[{service.Label}] {e.Data}"); }
+        shell.OutputDataReceived += Capture; shell.ErrorDataReceived += Capture;
+        shell.Start(); children.Add(shell);
+        try { job.Attach(shell); } catch { shell.StandardInput.Close(); throw; }
+        shell.BeginOutputReadLine(); shell.BeginErrorReadLine();
+        Write($"[{service.Label}] {pkg.Command} {flags} PORT={service.Port}");
+        shell.StandardInput.WriteLine($"\"{manager}\" run {service.Script} {flags}");
+        shell.StandardInput.Close();
     }
     public void Poll()
     {
         if (State is not ("Starting" or "Running")) return;
-        if (shell!.HasExited) { Write("Process exited: " + shell.ExitCode); _ = StopAsync("Exited"); return; }
-        if (job.Owns(p.Port)) State = "Running";
-        else if (State == "Running" || DateTime.Now - shell.StartTime > TimeSpan.FromSeconds(60)) { Write("No owned listener on 127.0.0.1:" + p.Port + ". Check host and port settings."); _ = StopAsync("Failed"); }
+        foreach (var child in children)
+        {
+            if (!child.HasExited) continue;
+            Write("Service exited: " + child.ExitCode + ". See the preceding log. Check dependencies and other running instances.");
+            _ = StopAsync(child.ExitCode == 0 ? "Exited" : "Failed"); return;
+        }
+        var missing = plan.Where(x => !job.Owns(x.Port)).ToList();
+        var now = DateTime.UtcNow;
+        if (missing.Count == 0) { State = "Running"; lastHealthy = now; return; }
+        if (State == "Running" && now - lastHealthy > TimeSpan.FromSeconds(2))
+        {
+            State = "Starting"; launched = now; Write("Waiting for service restart...");
+        }
+        if (State == "Starting" && now - launched > TimeSpan.FromSeconds(120))
+        {
+            Write("Missing listener: " + string.Join(", ", missing.Select(x => x.Label + " :" + x.Port)));
+            _ = StopAsync("Failed");
+        }
     }
     Task<bool>? stopping;
     public Task<bool> StopAsync(string result = "Stopped")
@@ -105,7 +134,7 @@ sealed public class Runner(Project p)
                     }
                 }
                 job.Dispose();
-                shell?.Dispose();
+                foreach (var child in children) child.Dispose();
             });
             State = result;
             Write($"{result} · {p.Name} · no active project processes.");
@@ -119,6 +148,3 @@ sealed public class Runner(Project p)
         }
     }
 }
-
-
-

@@ -82,7 +82,7 @@
 <DockPanel>
 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,4,0,34"><Image Source="Brand/mark.png" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"/><TextBlock Margin="11,0,0,0" Text="Stark Dev" VerticalAlignment="Center" FontSize="20" FontWeight="Bold"/></StackPanel>
 <StackPanel DockPanel.Dock="Bottom" Margin="14,0,0,0">
-<TextBlock Text="Stark Dev   /   0.2.2" Foreground="#57504A" FontSize="12"/>
+<TextBlock Text="Stark Dev   /   0.3.0" Foreground="#57504A" FontSize="12"/>
 <TextBlock Text="Minimize to tray" Margin="0,5,0,0" Foreground="#776358" FontSize="12"/></StackPanel>
 <StackPanel>
 <Button x:Name="AllNav" Style="{StaticResource Nav}" Tag="All" Click="Navigate"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" VerticalAlignment="Center" Margin="0,0,13,0"/><TextBlock Text="Applications" FontWeight="SemiBold"/></StackPanel></Button>
@@ -104,7 +104,7 @@
 <Border Grid.Row="1" BorderBrush="#E6DED4" BorderThickness="0,0,0,1" Padding="0,23,0,16" Margin="0,0,6,18">
 <DockPanel>
 <StackPanel x:Name="ViewTools" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-<Button Content="Start all" Click="StartAll"/><Button x:Name="StopAllButton" Content="Stop all" Click="StopAll"/>
+<Button Content="Start projects…" Click="StartAll" Style="{StaticResource Primary}"/><Button x:Name="StopAllButton" Content="Stop all" Click="StopAll"/>
 <Button x:Name="GridMode" Margin="10,0,4,0" FontFamily="Segoe MDL2 Assets" Content="&#xE80A;" AutomationProperties.Name="Grid" ToolTip="Grid" Click="SwitchLayout"/>
 <Button x:Name="ListMode" Margin="0" FontFamily="Segoe MDL2 Assets" Content="&#xEA37;" AutomationProperties.Name="List" ToolTip="List" Click="SwitchLayout"/>
 </StackPanel>
@@ -132,6 +132,3 @@
 </Border></StackPanel></Border>
 <TextBlock Grid.Row="4" x:Name="Status" Margin="2,14,0,0" Foreground="#70655C" FontSize="12"/>
 </Grid></Grid></Window>
-
-
-

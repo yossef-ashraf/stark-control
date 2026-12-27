@@ -18,6 +18,7 @@ public sealed class Project
     public string Script { get; set; } = "dev";
     public string Domain { get; set; } = "";
     public string NodeFolder { get; set; } = "";
+    public bool InGroup { get; set; }
     public int Port { get; set; }
     public string[] Scripts { get; set; } = [];
     [JsonIgnore] public Runner? Run { get; set; }
@@ -57,14 +58,26 @@ public sealed class Project
         p.Manager = root.TryGetProperty("packageManager", out var m) ? m.GetString()!.Split('@')[0] :
         Has("pnpm-lock.yaml") ? "pnpm" : Has("yarn.lock") ? "yarn" : Has("bun.lock") || Has("bun.lockb") ? "bun" : "npm";
         if (root.TryGetProperty("scripts", out var scripts)) p.Scripts = scripts.EnumerateObject().Select(x => x.Name).Where(ValidScript).ToArray();
-        p.Script = new[] { "dev", "start", "serve" }.Concat(p.Scripts).FirstOrDefault(p.Scripts.Contains) ?? "";
+        p.Script = new[] { "dev", "start:dev", "dev:frontend", "serve", "start" }.FirstOrDefault(p.Scripts.Contains) ?? "";
         bool Uses(string dep) => new[] { "dependencies", "devDependencies" }.Any(key => root.TryGetProperty(key, out var deps) && deps.TryGetProperty(dep, out _));
         p.Framework = new[] { "next", "nuxt", "astro", "@sveltejs/kit", "@angular/core", "@nestjs/core", "@remix-run/dev", "vite", "express", "fastify", "hono", "koa", "react", "vue", "svelte" }.FirstOrDefault(Uses) ?? "Node.js";
         return p;
     }
+    public static bool IsServerScript(string name) => name is "dev" or "start" or "serve" or "start:dev" or "dev:frontend" or "dev:web" or "dev:server" or "dev:backend" or "dev:platform" or "preview";
+    public void RepairLegacyChoice()
+    {
+        if (Script != "keys:generate" && !(Script == "start" && Framework == "@nestjs/core")) return;
+        try
+        {
+            var detected = Read(Folder);
+            if (Script == "keys:generate" || detected.Script == "start:dev") Script = detected.Script;
+        }
+        catch (IOException) { }
+    }
     static bool ValidScript(string s) => Regex.IsMatch(s, @"\A[a-zA-Z0-9_][a-zA-Z0-9_:.-]*\z");
     public void Check()
     {
+        if (!IsServerScript(Script)) throw new Exception("Choose a development server script in Settings. Maintenance scripts cannot be started.");
         if (Manager is not ("npm" or "pnpm" or "yarn" or "bun") || !ValidScript(Script) || !Read(Folder).Scripts.Contains(Script)) throw new Exception("Choose an existing package script and a supported manager.");
         if (!Regex.IsMatch(Domain, @"\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.test\z")) throw new Exception("Use a unique name like sample.test");
         if (NodeFolder != "" && !File.Exists(Path.Combine(NodeFolder, "node.exe"))) throw new Exception("Choose a directory containing node.exe.");
@@ -80,5 +93,3 @@ class Catalog(string file)
         if (File.Exists(file)) File.Replace(file + ".new", file, file + ".bak"); else File.Move(file + ".new", file);
     }
 }
-
-

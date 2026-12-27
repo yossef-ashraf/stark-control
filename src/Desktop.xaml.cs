@@ -14,7 +14,7 @@ partial class Desktop : Window
     Project? Selected => Projects.SelectedItem as Project;
     internal Desktop(Catalog data)
     {
-        catalog = data; InitializeComponent(); SetPage("All");
+        catalog = data; foreach (var project in data.Items) project.RepairLegacyChoice(); InitializeComponent(); SetPage("All");
         tray.ContextMenuStrip = new Forms.ContextMenuStrip();
         tray.ContextMenuStrip.Items.Add("Show Stark Dev", null, (_, _) => Restore());
         tray.ContextMenuStrip.Items.Add("Stop all", null, (_, _) => StopAll(this, new()));
@@ -64,7 +64,8 @@ partial class Desktop : Window
     {
         var p = Selected;
         Inspector.Visibility = p == null || page == "Runtime" ? Visibility.Collapsed : Visibility.Visible;
-        Chosen.Text = p?.Name;
+        Chosen.Text = p?.Name + (p?.Run is { } run && run.Ports.Length > 0 ? "   ·   " + run.Ports : "");
+        Chosen.ToolTip = Chosen.Text;
         Link.Text = p?.BrowserAddress;
         Link.ToolTip = p == null ? null : "http://" + p.BrowserAddress;
         OpenButton.ToolTip = Link.ToolTip;
@@ -156,14 +157,14 @@ partial class Desktop : Window
         var domain = Field("Local domain", old?.Domain ?? p.Domain);
         var manager = Field("Package manager", old?.Manager ?? p.Manager);
         Label("Package script");
-        var script = new ComboBox { ItemsSource = p.Scripts, SelectedItem = old?.Script ?? p.Script, Padding = new Thickness(5) }; panel.Children.Add(script);
+        var script = new ComboBox { ItemsSource = p.Scripts.Where(Project.IsServerScript).ToArray(), SelectedItem = old?.Script ?? p.Script, Padding = new Thickness(5) }; panel.Children.Add(script);
         var node = Field("Node folder (empty uses PATH)", old?.NodeFolder ?? "");
         Label("Registration reads package.json only. Start executes the chosen package script and its hooks. Use trusted folders.");
         var save = new Button { Style = (Style)FindResource("Primary"), Content = "Save project", Padding = new Thickness(10), Margin = new Thickness(0, 12, 0, 0) };
         panel.Children.Add(save);
         save.Click += (_, _) => Safe(() =>
         {
-            p.Name = name.Text.Trim(); p.Domain = domain.Text.Trim().ToLowerInvariant(); p.Manager = manager.Text.Trim(); p.Script = script.Text; p.NodeFolder = node.Text.Trim(); p.Port = old?.Port ?? 0;
+            p.Name = name.Text.Trim(); p.Domain = domain.Text.Trim().ToLowerInvariant(); p.Manager = manager.Text.Trim(); p.Script = script.Text; p.NodeFolder = node.Text.Trim(); p.Port = old?.Port ?? 0; p.InGroup = old?.InGroup ?? false;
             p.Check();
             if (p.Name == "" || catalog.Items.Any(x => x != old && (x.Domain == p.Domain || x.Folder.Equals(p.Folder, StringComparison.OrdinalIgnoreCase)))) throw new Exception("Enter a unique domain and folder, and a non-empty name.");
             var before = catalog.Items.ToList();
@@ -175,23 +176,29 @@ partial class Desktop : Window
         dialog.ShowDialog();
     }
     bool confirmingLaunch;
-    void Launch(IEnumerable<Project> items)
+    void Launch(IEnumerable<Project> items, bool group = false)
     {
         if (confirmingLaunch || closing) return;
         confirmingLaunch = true;
-        try { ConfirmLaunch(items); } finally { confirmingLaunch = false; }
+        try { ConfirmLaunch(items, group); } finally { confirmingLaunch = false; }
     }
-    void ConfirmLaunch(IEnumerable<Project> items) => Safe(() =>
+    void ConfirmLaunch(IEnumerable<Project> items, bool group) => Safe(() =>
     {
         var targets = items.Where(p => p.State is "Stopped" or "Failed" or "Exited").ToList();
-        if (targets.Count == 0) return;
-        var prompt = string.Join("\n", targets.Select(p => p.Folder + "\n" + p.Command));
-        if (MessageBox.Show(this, "Run trusted project scripts and hooks?\n\n" + prompt, "Start", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
-        foreach (var p in targets.Where(p => catalog.Items.Contains(p) && p.State is ("Stopped" or "Failed" or "Exited"))) { p.Run = new Runner(p); p.Run.Start(catalog.Items); proxy.Register(p); _ = ResolveAddress(p); }
+        if (targets.Count == 0) { MessageBox.Show(this, "All projects are already active."); return; }
+        var picker = new LaunchPicker(this, targets, group);
+        if (picker.ShowDialog() != true) return;
+        foreach (var (p, plan) in picker.Selected)
+        {
+            if (!catalog.Items.Contains(p) || p.State is not ("Stopped" or "Failed" or "Exited")) continue;
+            p.Run = new Runner(p);
+            p.Run.StartPlan(catalog.Items, plan);
+            proxy.Register(p);
+            _ = ResolveAddress(p);
+        }
         Refresh(Selected); catalog.Save();
-    });
-    void StartOne(object s, RoutedEventArgs e) => Launch([Selected!]);
-    void StartAll(object s, RoutedEventArgs e) => Launch(catalog.Items);
+    }); void StartOne(object s, RoutedEventArgs e) => Launch([Selected!]);
+    void StartAll(object s, RoutedEventArgs e) => Launch(catalog.Items, true);
     bool closing, canClose;
     async void CloseAfterStop(object? sender, System.ComponentModel.CancelEventArgs e)
     {
@@ -251,10 +258,3 @@ partial class Desktop : Window
     void Terminal(object s, RoutedEventArgs e) => Safe(() => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/D") { WorkingDirectory = Selected!.Folder, UseShellExecute = true }));
     void Editor(object s, RoutedEventArgs e) => Safe(() => Process.Start(new ProcessStartInfo("vscode://file/" + Selected!.Folder.Replace('\\', '/')) { UseShellExecute = true }));
 }
-
-
-
-
-
-
-

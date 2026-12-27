@@ -1,0 +1,1 @@
+{"name":"maintenance","scripts":{"keys:generate":"node missing.cjs","build":"node missing.cjs"}}

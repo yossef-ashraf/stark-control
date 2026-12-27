@@ -13,12 +13,12 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-A4573F?style=flat-square" alt="Windows x64" />
   <img src="https://img.shields.io/badge/Framework-.NET%208%20WPF-413933?style=flat-square" alt=".NET 8 WPF" />
   <img src="https://img.shields.io/badge/Proxy-YARP%202.3-9F523B?style=flat-square" alt="YARP Reverse Proxy" />
-  <img src="https://img.shields.io/badge/Version-0.2.2%20Preview-23704F?style=flat-square" alt="Version 0.2.2" />
+  <img src="https://img.shields.io/badge/Version-0.3.0%20Preview-23704F?style=flat-square" alt="Version 0.3.0" />
 </p>
 
 ---
 
-## Screenshots
+## Screenshots (0.2.x)
 
 ### Applications (Grid View)
 ![Applications Grid](docs/screenshots/applications-grid.png)
@@ -34,11 +34,22 @@
 
 ---
 
+## Run multiple projects
+
+1. Start any databases your apps depend on. For example, the tested Astro setup uses PostgreSQL on loopback port 5423. Stark Dev leaves external databases and servers running.
+2. Choose **Start projects…**, tick the projects you trust and review each command. **Select all** includes eligible projects. Missing framework tools and detected Next.js locks are shown in the picker.
+3. Click **Start N projects**. The app saves your selection for the next launch. Watch **Running** for readiness. **Open** uses the displayed local domain and **Direct** opens the internal port.
+4. **Stop** ends the selected project's child processes, including both services in a recognized console. **Stop all** ends all managed projects. Minimize to keep them running.
+
+The picker recognizes paired console-web/console-server and apps/frontend/apps/backend layouts with matching package scripts. Each gets independent Web and API ports. NestJS services prefer PORT in .env.local or .env and fall back to the 4000–4999 range. Other services normally use 3000–3999. A project must own every expected loopback listener before it is shown as running. Readiness does not guarantee database health or authentication.
+
+Stark Dev sets process-local variables for paired services and loads a small Node module from %LOCALAPPDATA%\StarkDev\runtime for NestJS to bind the assigned listener to loopback. No project dependency is installed automatically. If a Next.js dev server is already running elsewhere, stop it there before launching the same project in Stark Dev. Only run trusted projects, because scripts and their hooks have your Windows permissions.
+
 ## Features
 
 - **Automatic Project Detection:** Reads `package.json` to detect the framework (`Next.js`, `Vite`, `Astro`, `Nuxt`, `SvelteKit`, `NestJS`, `Express`, `Hono`, `Fastify`, `Node.js`), package manager (`npm`, `pnpm`, `yarn`, `bun`), and available scripts. Includes a folder scanner for multi-project directories.
 - **Isolated Process-Tree Control:** Every running project is attached to a dedicated Windows **Job Object**. Stopping a project terminates its entire process tree asynchronously in the background without freezing the UI or affecting unrelated servers, and verifies that the port is released.
-- **Smart Port Allocation:** Automatically selects available ports in the `3000–3999` range while skipping ports already bound by external processes.
+- **Smart Port Allocation:** Automatically selects available service ports while skipping ports already bound by external processes.
 - **Built-in Reverse Proxy (YARP):** Routes local `.test` and `.localhost` hostnames with WebSocket / HMR support. Uses port `80` when available and falls back automatically to `18890` or `18892` without interfering with existing local servers.
 - **Quick Actions:** Open the routed local domain in your default browser (`Open`), open the internal loopback port (`Direct`), or jump straight to the project folder, VS Code, or Command Prompt.
 - **System Tray & Safe Shutdown:** Minimizing hides Stark Dev to the Windows system tray; closing the app cleanly stops all managed dev servers.
@@ -66,7 +77,7 @@ Requires **.NET 8 SDK** on Windows x64.
 dotnet format src/StarkDev.csproj whitespace --no-restore
 dotnet build src
 
-# Run integration test suite (requires npm + free ports 3000 & 18891)
+# Run integration test suite (requires npm, free port 18891 and available development ports)
 $p = Start-Process src/bin/Debug/net8.0-windows/StarkDev.exe -ArgumentList '--check tests tests/result.txt' -Wait -PassThru
 Get-Content tests/result.txt
 
