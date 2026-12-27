@@ -2,7 +2,7 @@
 <PropertyGroup>
 <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework>
 <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms>
-<Nullable>enable</Nullable><AssemblyName>StarkDev</AssemblyName><Version>0.5.0</Version>
+<Nullable>enable</Nullable><AssemblyName>StarkDev</AssemblyName><Version>0.6.0</Version>
 <ApplicationIcon>Brand/Stark.ico</ApplicationIcon></PropertyGroup>
 <ItemGroup><Resource Include="Brand/mark.png"/><Resource Include="Brand/Stark.ico"/></ItemGroup>
 <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App"/><PackageReference Include="Yarp.ReverseProxy" Version="2.3.0"/></ItemGroup>

@@ -69,7 +69,7 @@
 <DockPanel>
 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,4,0,34"><Image Source="Brand/mark.png" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"/><TextBlock Margin="11,0,0,0" Text="Stark Dev" VerticalAlignment="Center" FontSize="20" FontWeight="Bold"/></StackPanel>
 <StackPanel DockPanel.Dock="Bottom" Margin="14,0,0,0">
-<TextBlock Text="Stark Dev   /   0.5.0" Foreground="#57504A" FontSize="12"/>
+<TextBlock Text="Stark Dev   /   0.6.0" Foreground="#57504A" FontSize="12"/>
 <TextBlock Text="Local development" Margin="0,5,0,0" Foreground="#776358" FontSize="12"/></StackPanel>
 <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Name="Navigation">
 <Button x:Name="AllNav" Style="{StaticResource Nav}" Tag="All" Click="Navigate"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" VerticalAlignment="Center" Margin="0,0,13,0"/><TextBlock Text="Applications" FontWeight="SemiBold"/></StackPanel></Button>
