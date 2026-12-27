@@ -20,55 +20,42 @@
 <Style x:Key="Tile" TargetType="ListBoxItem">
  <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Margin" Value="0,0,12,12"/>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
- <Border Name="Card" CornerRadius="11" Padding="4" BorderThickness="1" Background="#FFFDF9" BorderBrush="#E1DAD0"><ContentPresenter/></Border>
+ <Border Name="Card" CornerRadius="11" Padding="4" BorderThickness="1" Background="White" BorderBrush="#E5DED6"><ContentPresenter/></Border>
  <ControlTemplate.Triggers>
  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="#B5ABA2"/></Trigger>
  <Trigger Property="IsSelected" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="#A4573F"/><Setter TargetName="Card" Property="Background" Value="#FFF9F4"/></Trigger>
  </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
 </Style>
 <Style x:Key="State" TargetType="TextBlock">
- <Setter Property="Foreground" Value="#57504A"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="12"/>
+ <Setter Property="Foreground" Value="#796F67"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="12"/>
  <Style.Triggers>
  <DataTrigger Binding="{Binding State}" Value="Running"><Setter Property="Foreground" Value="#23704F"/></DataTrigger>
  <DataTrigger Binding="{Binding State}" Value="Failed"><Setter Property="Foreground" Value="#B13932"/></DataTrigger>
  <DataTrigger Binding="{Binding State}" Value="Stop failed"><Setter Property="Foreground" Value="#B13932"/></DataTrigger>
  </Style.Triggers>
 </Style>
-<ItemsPanelTemplate x:Key="Cards"><WrapPanel/></ItemsPanelTemplate>
+<ItemsPanelTemplate x:Key="Cards"><WrapPanel ItemWidth="{Binding Tag,RelativeSource={RelativeSource AncestorType=ListBox}}"/></ItemsPanelTemplate>
 <ItemsPanelTemplate x:Key="Rows"><StackPanel/></ItemsPanelTemplate>
 <DataTemplate x:Key="GridProject">
- <StackPanel Width="252">
- <Border CornerRadius="8" Height="118" Background="{Binding Tint}">
- <Grid ClipToBounds="True">
- <Canvas IsHitTestVisible="False" Opacity=".21">
- <Ellipse Width="160" Height="160" Canvas.Left="142" Canvas.Top="26" Stroke="{Binding Ink}" StrokeThickness="0.8"/>
-<Ellipse Width="175" Height="175" Canvas.Left="134.5" Canvas.Top="18.5" Stroke="{Binding Ink}" StrokeThickness="0.8"/>
-<Ellipse Width="190" Height="190" Canvas.Left="127" Canvas.Top="11" Stroke="{Binding Ink}" StrokeThickness="0.8"/>
-<Ellipse Width="205" Height="205" Canvas.Left="119.5" Canvas.Top="3.5" Stroke="{Binding Ink}" StrokeThickness="0.8"/>
-<Ellipse Width="220" Height="220" Canvas.Left="112" Canvas.Top="-4" Stroke="{Binding Ink}" StrokeThickness="0.8"/>
-<Ellipse Width="235" Height="235" Canvas.Left="104.5" Canvas.Top="-11.5" Stroke="{Binding Ink}" StrokeThickness="0.8"/>
-<Ellipse Width="250" Height="250" Canvas.Left="97" Canvas.Top="-19" Stroke="{Binding Ink}" StrokeThickness="0.8"/>
-<Ellipse Width="265" Height="265" Canvas.Left="89.5" Canvas.Top="-26.5" Stroke="{Binding Ink}" StrokeThickness="0.8"/>
-<Ellipse Width="280" Height="280" Canvas.Left="82" Canvas.Top="-34" Stroke="{Binding Ink}" StrokeThickness="0.8"/>
-<Ellipse Width="295" Height="295" Canvas.Left="74.5" Canvas.Top="-41.5" Stroke="{Binding Ink}" StrokeThickness="0.8"/>
-<Ellipse Width="310" Height="310" Canvas.Left="67" Canvas.Top="-49" Stroke="{Binding Ink}" StrokeThickness="0.8"/>
-<Ellipse Width="325" Height="325" Canvas.Left="59.5" Canvas.Top="-56.5" Stroke="{Binding Ink}" StrokeThickness="0.8"/>
- </Canvas>
- <Border Background="#EEFFFDF9" HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="12" Margin="9" Padding="9,3"><TextBlock Style="{StaticResource State}" Text="{Binding State}"/></Border>
- <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="16">
- <TextBlock Text="{Binding Initial}" FontFamily="Georgia" FontSize="38" Foreground="{Binding Ink}" FontWeight="Bold"/>
- <TextBlock Text="{Binding Platform}" Foreground="{Binding Ink}" FontWeight="SemiBold" Margin="1,3,0,0"/>
+ <StackPanel Margin="12,12,12,10">
+  <Grid>
+   <Border CornerRadius="10" Background="{Binding Tint}" Width="40" Height="40" HorizontalAlignment="Left">
+    <TextBlock Text="{Binding Initial}" FontSize="15" Foreground="{Binding Ink}" FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+   </Border>
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+    <Ellipse Width="7" Height="7" Margin="0,0,6,0" Fill="{Binding Foreground,ElementName=StateLabel}"/>
+    <TextBlock x:Name="StateLabel" Text="{Binding State}" Style="{StaticResource State}"/>
+   </StackPanel>
+  </Grid>
+  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" Margin="0,12,0,3" FontSize="15" FontWeight="SemiBold"/>
+  <TextBlock Text="{Binding BrowserAddress}" ToolTip="{Binding BrowserAddress}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="#935039"/>
+  <Border BorderBrush="#EEE8E0" BorderThickness="0,1,0,0" Padding="0,9,0,0" Margin="0,12,0,0">
+   <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding Address}" FontFamily="Consolas" Foreground="#675E56"/><TextBlock Text="{Binding Platform}" Foreground="#675E56" FontSize="12"/></DockPanel>
+  </Border>
  </StackPanel>
- </Grid></Border>
- <StackPanel Margin="10,9,10,10">
- <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="14" FontWeight="SemiBold"/>
- <DockPanel Margin="0,4,0,0"><TextBlock DockPanel.Dock="Right" Foreground="#70655C" Text="{Binding Address}"/><TextBlock Text="{Binding BrowserAddress}" ToolTip="{Binding BrowserAddress}" TextTrimming="CharacterEllipsis" Foreground="#9F523B"/></DockPanel>
- </StackPanel>
- </StackPanel>
-</DataTemplate>
-<DataTemplate x:Key="ListProject">
+</DataTemplate><DataTemplate x:Key="ListProject">
 <Grid Margin="9,7"><Grid.ColumnDefinitions><ColumnDefinition Width="52"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="62"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
-<Border Background="{Binding Tint}" CornerRadius="7" Width="40" Height="40" HorizontalAlignment="Left"><TextBlock Text="{Binding Initial}" FontFamily="Georgia" FontSize="21" FontWeight="Bold" Foreground="{Binding Ink}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+<Border Background="{Binding Tint}" CornerRadius="7" Width="40" Height="40" HorizontalAlignment="Left"><TextBlock Text="{Binding Initial}" FontFamily="Segoe UI" FontSize="15" FontWeight="Bold" Foreground="{Binding Ink}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Detail}" Foreground="#70655C" Margin="0,3,0,0"/></StackPanel>
 <TextBlock Grid.Column="2" Text="{Binding BrowserAddress}" ToolTip="{Binding BrowserAddress}" VerticalAlignment="Center" Foreground="#9F523B" TextTrimming="CharacterEllipsis"/>
 <TextBlock Grid.Column="3" Text="{Binding Address}" VerticalAlignment="Center"/>
@@ -78,12 +65,12 @@
 <Grid>
 <Grid.ColumnDefinitions><ColumnDefinition Width="205"/><ColumnDefinition/></Grid.ColumnDefinitions>
 <Border BorderBrush="#DDD5CA" BorderThickness="0,0,1,0" Padding="12,22,12,17">
-<Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint=".5,1"><GradientStop Color="#F3EFE9"/><GradientStop Color="#F3EFE9" Offset=".55"/><GradientStop Color="#EFDCD1" Offset="1"/></LinearGradientBrush></Border.Background>
+<Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint=".5,1"><GradientStop Color="#F3EFE9"/><GradientStop Color="#F3EFE9" Offset=".55"/><GradientStop Color="#EDE4DB" Offset="1"/></LinearGradientBrush></Border.Background>
 <DockPanel>
 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,4,0,34"><Image Source="Brand/mark.png" Width="36" Height="36" RenderOptions.BitmapScalingMode="HighQuality"/><TextBlock Margin="11,0,0,0" Text="Stark Dev" VerticalAlignment="Center" FontSize="20" FontWeight="Bold"/></StackPanel>
 <StackPanel DockPanel.Dock="Bottom" Margin="14,0,0,0">
-<TextBlock Text="Stark Dev   /   0.3.0" Foreground="#57504A" FontSize="12"/>
-<TextBlock Text="Minimize to tray" Margin="0,5,0,0" Foreground="#776358" FontSize="12"/></StackPanel>
+<TextBlock Text="Stark Dev   /   0.3.1" Foreground="#57504A" FontSize="12"/>
+<TextBlock Text="Local development" Margin="0,5,0,0" Foreground="#776358" FontSize="12"/></StackPanel>
 <StackPanel>
 <Button x:Name="AllNav" Style="{StaticResource Nav}" Tag="All" Click="Navigate"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" VerticalAlignment="Center" Margin="0,0,13,0"/><TextBlock Text="Applications" FontWeight="SemiBold"/></StackPanel></Button>
 <Button x:Name="RunNav" Style="{StaticResource Nav}" Tag="Live" Click="Navigate"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE768;" VerticalAlignment="Center" Margin="0,0,13,0"/><TextBlock Text="Running" FontWeight="SemiBold"/></StackPanel></Button>
@@ -95,13 +82,13 @@
 <Grid Grid.Column="1" Margin="30,23,24,17">
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 <DockPanel x:Name="Tools">
-<Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Click="Add" Content="＋  Add project" Padding="16,8"/>
-<Border HorizontalAlignment="Left" CornerRadius="18" BorderBrush="#DDD5CA" BorderThickness="1" Background="#FFFDF9" Width="295" Padding="13,0">
+<Button DockPanel.Dock="Right" Click="Add" Content="＋  Add project" Padding="16,8"/>
+<Border HorizontalAlignment="Left" CornerRadius="8" BorderBrush="#DDD5CA" BorderThickness="1" Background="#FFFDF9" Width="295" Padding="13,0">
 <DockPanel><TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" Foreground="#776358" VerticalAlignment="Center" Margin="0,0,9,0"/>
 <Grid><TextBlock Name="Hint" Text="Search projects" Foreground="#82756A" VerticalAlignment="Center" IsHitTestVisible="False"/>
 <TextBox x:Name="Search" TextChanged="Filter" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" AutomationProperties.Name="Search projects"/></Grid></DockPanel></Border>
 </DockPanel>
-<Border Grid.Row="1" BorderBrush="#E6DED4" BorderThickness="0,0,0,1" Padding="0,23,0,16" Margin="0,0,6,18">
+<Border Grid.Row="1" BorderBrush="#E6DED4" BorderThickness="0,0,0,1" Padding="0,19,0,14" Margin="0,0,6,18">
 <DockPanel>
 <StackPanel x:Name="ViewTools" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
 <Button Content="Start projects…" Click="StartAll" Style="{StaticResource Primary}"/><Button x:Name="StopAllButton" Content="Stop all" Click="StopAll"/>
@@ -111,22 +98,26 @@
 <StackPanel><TextBlock Name="Heading" Text="Applications" FontSize="25" FontWeight="Bold"/><TextBlock Name="Summary" Foreground="#57504A" Margin="0,5,0,0"/></StackPanel>
 </DockPanel></Border>
 <Grid Grid.Row="2">
-<ListBox x:Name="Projects" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Tile}" ItemTemplate="{StaticResource GridProject}" ItemsPanel="{StaticResource Cards}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" SelectionChanged="SelectProject"/>
+<ListBox x:Name="Projects" Tag="270" SizeChanged="ResizeCards" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Tile}" ItemTemplate="{StaticResource GridProject}" ItemsPanel="{StaticResource Cards}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" SelectionChanged="SelectProject"/>
 <TextBlock x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#57504A"/>
 <StackPanel x:Name="RuntimePanel" Visibility="Collapsed"><TextBlock Text="Available on PATH" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12"/><Border Background="#FFFDF9" CornerRadius="10" BorderThickness="1" BorderBrush="#DDD5CA" Padding="20"><TextBlock x:Name="RuntimePaths" TextWrapping="Wrap" LineHeight="23"/></Border></StackPanel>
 </Grid>
 <Border Grid.Row="3" Name="Inspector" CornerRadius="11" Background="#FFFDF9" Padding="16,13" BorderBrush="#E4DCD2" BorderThickness="1" Margin="0,8,6,0">
 <StackPanel>
 <DockPanel>
-<StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Name="Actions">
+<StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Name="Actions" VerticalAlignment="Center">
 <Button x:Name="StartOneButton" Content="▶  Start" Style="{StaticResource Primary}" Click="StartOne"/><Button x:Name="StopOneButton" Content="Stop" Click="StopOne"/><Button Name="RestartButton" Content="Restart" Click="Restart"/><Button Name="OpenButton" Content="Open ↗" Click="Open" Margin="0"/>
 </StackPanel>
 <StackPanel Margin="0,0,10,0"><TextBlock Name="Chosen" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis"/><TextBlock Name="Link" Foreground="#9F523B" TextTrimming="CharacterEllipsis"/><TextBlock x:Name="PathLabel" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="#70655C" Margin="0,4,0,0"/></StackPanel>
 </DockPanel>
-<DockPanel Margin="0,14,0,0">
-<Button Content="Remove" Click="Remove" Foreground="#9F523B" DockPanel.Dock="Right" Margin="0"/>
-<StackPanel Orientation="Horizontal"><Button Content="Folder" Click="Folder"/><Button Content="Editor" Click="Editor"/><Button Content="Terminal" Click="Terminal"/><Button Content="Settings" Click="Edit"/><Button Name="DirectButton" Content="Direct" ToolTip="Open the internal loopback port" Click="Direct"/><Button Name="LogButton" Content="Show logs" Click="ToggleLogs"/></StackPanel>
-</DockPanel>
+<DockPanel Margin="0,11,0,0">
+<Button DockPanel.Dock="Right" Content="Remove" Background="Transparent" BorderBrush="Transparent" Foreground="#9C5039" Click="Remove" Margin="0"/>
+<WrapPanel><Button  Background="Transparent" BorderBrush="Transparent" Foreground="#605349" Padding="8,5" Content="Folder" Click="Folder"/>
+<Button  Background="Transparent" BorderBrush="Transparent" Foreground="#605349" Padding="8,5" Content="Editor" Click="Editor"/>
+<Button  Background="Transparent" BorderBrush="Transparent" Foreground="#605349" Padding="8,5" Content="Terminal" Click="Terminal"/>
+<Button  Background="Transparent" BorderBrush="Transparent" Foreground="#605349" Padding="8,5" Content="Settings" Click="Edit"/>
+<Button Name="DirectButton" ToolTip="Open internal port" Background="Transparent" BorderBrush="Transparent" Foreground="#605349" Padding="8,5" Content="Direct" Click="Direct"/>
+<Button Name="LogButton" Background="Transparent" BorderBrush="Transparent" Foreground="#605349" Padding="8,5" Content="Show logs" Click="ToggleLogs"/></WrapPanel></DockPanel>
 <Border Name="ConsolePanel" Visibility="Collapsed" Background="#1B1917" CornerRadius="8" Padding="12" Margin="0,12,0,0">
 <TextBox x:Name="Logs" FontFamily="Consolas" FontSize="13" Height="115" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="Transparent" Foreground="#F2EDE6" BorderThickness="0"/>
 </Border></StackPanel></Border>

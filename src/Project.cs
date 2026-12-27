@@ -41,10 +41,19 @@ public sealed class Project
     [JsonIgnore] public string Address => Port == 0 ? "Auto" : $":{Port}";
     [JsonIgnore] public string Command => $"{Manager} run {Script}";
     [JsonIgnore] public string Detail => $"{Framework}   /   {Command}";
-    [JsonIgnore] public string Platform => Framework switch { "next" => "Next.js", "vite" => "Vite", _ => Framework };
-    [JsonIgnore] public string Initial => Platform.Length == 0 ? "?" : Platform[..1].ToUpperInvariant();
-    [JsonIgnore] public string Tint => Framework switch { "next" => "#E8E1D8", "vite" => "#F2D9CC", _ => "#EFE3CE" };
-    [JsonIgnore] public string Ink => Framework switch { "next" => "#413933", "vite" => "#9F523B", _ => "#81582C" };
+    [JsonIgnore] public string Platform => Framework switch { "next" => "Next.js", "vite" => "Vite", "@nestjs/core" => "NestJS", _ => Framework };
+    [JsonIgnore]
+    public string Initial
+    {
+        get
+        {
+            var words = Regex.Matches(Name, @"[\p{L}\p{N}]+").Take(2).Select(x => x.Value).ToArray();
+            if (words.Length == 0) return "?";
+            return (words.Length == 1 ? words[0][..Math.Min(2, words[0].Length)] : string.Concat(words.Select(w => w[0]))).ToUpperInvariant();
+        }
+    }
+    [JsonIgnore] public string Tint => Framework switch { "next" => "#282421", "vite" => "#F7DFD1", "@nestjs/core" => "#F7E5E0", _ => "#E4EDDF" };
+    [JsonIgnore] public string Ink => Framework switch { "next" => "#FAF7F2", "vite" => "#9F523B", "@nestjs/core" => "#9F3E37", _ => "#406143" };
     public static Project Read(string folder)
     {
         var file = Path.Combine(folder, "package.json");

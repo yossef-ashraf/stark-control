@@ -75,6 +75,9 @@ partial class Desktop : Window
         StopOneButton.Content = p?.State == "Stopping" ? "Stopping…" : "Stop";
         StartOneButton.IsEnabled = p?.State is "Stopped" or "Exited" or "Failed";
         RestartButton.IsEnabled = p?.State != "Stopping";
+        StartOneButton.Visibility = StopOneButton.IsEnabled || p?.State == "Stopping" ? Visibility.Collapsed : Visibility.Visible;
+        StopOneButton.Visibility = StartOneButton.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        RestartButton.Visibility = OpenButton.Visibility = p?.State == "Running" ? Visibility.Visible : Visibility.Collapsed;
         OpenButton.IsEnabled = p?.State == "Running";
         StopAllButton.IsEnabled = catalog.Items.Any(x => x.State is "Starting" or "Running" or "Stop failed");
         PathLabel.Text = p?.Folder; PathLabel.ToolTip = p?.Folder;
@@ -116,6 +119,12 @@ partial class Desktop : Window
         ConsolePanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         LogButton.Content = visible ? "Hide logs" : "Show logs";
         Logs.Height = page == "Output" ? 175 : 108;
+    }
+    void ResizeCards(object sender, SizeChangedEventArgs args)
+    {
+        var list = (ListBox)sender;
+        var available = Math.Max(200, args.NewSize.Width - SystemParameters.VerticalScrollBarWidth - 5);
+        list.Tag = Math.Floor(available / Math.Max(1, Math.Floor(available / 254)));
     }
     void SwitchLayout(object sender, RoutedEventArgs args) { gridMode = sender == GridMode; ApplyLayout(); }
     void ApplyLayout()
