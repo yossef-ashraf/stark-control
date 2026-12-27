@@ -1,11 +1,11 @@
-﻿<p align="center">
+<p align="center">
   <img src="src/Brand/mark.png" alt="Stark Dev Logo" width="84" />
 </p>
 
 <h1 align="center">Stark Dev</h1>
 
 <p align="center">
-  <strong>A lightweight native Windows desktop manager for local Node.js & web development servers.</strong><br/>
+  <strong>A Windows workspace for running local sites, inspecting ports, managing PostgreSQL and capturing development mail.</strong><br/>
   Automatic port allocation · <code>.test</code> / <code>.localhost</code> reverse proxy · Isolated Windows Job Object process control
 </p>
 
@@ -13,10 +13,16 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-A4573F?style=flat-square" alt="Windows x64" />
   <img src="https://img.shields.io/badge/Framework-.NET%208%20WPF-413933?style=flat-square" alt=".NET 8 WPF" />
   <img src="https://img.shields.io/badge/Proxy-YARP%202.3-9F523B?style=flat-square" alt="YARP Reverse Proxy" />
-  <img src="https://img.shields.io/badge/Version-0.3.1%20Preview-23704F?style=flat-square" alt="Version 0.3.1" />
+  <img src="https://img.shields.io/badge/Version-0.4.0%20Preview-23704F?style=flat-square" alt="Version 0.4.0" />
 </p>
 
 ---
+
+## Windows environment preview
+
+Start several trusted projects together, choose a per-project runtime, and check which process owns a port. The environment pages include PHP and Node discovery, static sites, PostgreSQL tools, optional HTTPS preview, Mailpit, project files, diagnostics, and configuration snapshots.
+
+See the [setup and recovery guide](docs/environment.md) and [verification matrix](docs/verification.md) for tested combinations and limits.
 
 ## Screenshots (0.2.x)
 
@@ -77,9 +83,13 @@ Requires **.NET 8 SDK** on Windows x64.
 dotnet format src/StarkDev.csproj whitespace --no-restore
 dotnet build src
 
-# Run integration test suite (requires npm, free port 18891 and available development ports)
+# Run integration test suite (requires npm, free ports 18891 and 18443 and available development ports)
 $p = Start-Process src/bin/Debug/net8.0-windows/StarkDev.exe -ArgumentList '--check tests tests/result.txt' -Wait -PassThru
 Get-Content tests/result.txt
+
+# Debug-only WPF navigation and filter checks
+Start-Process src/bin/Debug/net8.0-windows/StarkDev.exe -ArgumentList '--check-ui' -Wait
+Get-Content src/bin/Debug/net8.0-windows/check-ui.txt
 
 # Publish self-contained EXE
 dotnet publish src -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/app
