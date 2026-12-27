@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-A4573F?style=flat-square" alt="Windows x64" />
   <img src="https://img.shields.io/badge/Framework-.NET%208%20WPF-413933?style=flat-square" alt=".NET 8 WPF" />
   <img src="https://img.shields.io/badge/Proxy-YARP%202.3-9F523B?style=flat-square" alt="YARP Reverse Proxy" />
-  <img src="https://img.shields.io/badge/Version-0.4.0%20Preview-23704F?style=flat-square" alt="Version 0.4.0" />
+  <img src="https://img.shields.io/badge/Version-0.4.1%20Preview-23704F?style=flat-square" alt="Version 0.4.1" />
 </p>
 
 ---
@@ -45,7 +45,7 @@ See the [setup and recovery guide](docs/environment.md) and [verification matrix
 1. Start any databases your apps depend on. For example, the tested Astro setup uses PostgreSQL on loopback port 5423. Stark Dev leaves external databases and servers running.
 2. Choose **Start projects…**, tick the projects you trust and review each command. Search by name, framework or domain. **Select visible** adds matching eligible projects to your selection. Clearing the search keeps selected projects. Hover over a row for the working folders. Missing framework tools and detected Next.js locks are shown in the picker.
 3. Click **Start N projects**. The app saves your selection for the next launch. Watch **Running** for readiness. **Open** uses the displayed local domain and **Direct** opens the internal port.
-4. **Stop** ends the selected project's child processes, including both services in a recognized console. **Stop all** ends all managed projects. Minimize to keep them running.
+4. **Stop** ends the selected project's child processes, including both services in a recognized console. **Stop all** ends all managed projects. Minimize to keep them running. Launch Stark Dev again to restore the same window from the tray.
 
 The picker recognizes paired console-web/console-server and apps/frontend/apps/backend layouts with matching package scripts. Each gets independent Web and API ports. NestJS services prefer PORT in .env.local or .env and fall back to the 4000–4999 range. Other services normally use 3000–3999. A project must own every expected loopback listener before it is shown as running. Readiness does not guarantee database health or authentication.
 

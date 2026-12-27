@@ -50,7 +50,14 @@ partial class Desktop : Window
         await p.SelectAddress(proxyPort);
         if (!closing) Refresh(Selected);
     }
-    void Restore() { Show(); WindowState = WindowState.Normal; Activate(); }
+    internal void Restore()
+    {
+        if (closing) return;
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        var dialog = OwnedWindows.OfType<Window>().LastOrDefault(w => w.IsVisible);
+        (dialog ?? this).Activate();
+    }
     void Refresh(Project? focus = null)
     {
         Hint.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;

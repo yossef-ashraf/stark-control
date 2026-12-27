@@ -18,11 +18,16 @@ class Program
         if (args.Length == 3 && args[0] == "--check") return Check(args[1], args[2]).GetAwaiter().GetResult();
 #endif
         using var mutex = new Mutex(true, @"Local\StarkDev.Desktop.01", out var first);
-        if (!first) { MessageBox.Show("Stark Dev is already running. Open it from the system tray."); return 0; }
+        if (!first) { Activation.Request(); return 0; }
         try
         {
+            using var signal = Activation.Listen();
             var app = new Application();
-            return app.Run(new Desktop(new Catalog(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarkDev", "projects.json"))));
+            var desktop = new Desktop(new Catalog(Path.Combine(Inventory.Home, "projects.json")));
+            var listener = ThreadPool.RegisterWaitForSingleObject(signal, (_, _) =>
+                desktop.Dispatcher.InvokeAsync(desktop.Restore), null, Timeout.Infinite, false);
+            try { return app.Run(desktop); }
+            finally { listener.Unregister(null); }
         }
         catch (Exception e) { MessageBox.Show(e.Message, "Stark Dev"); return 1; }
     }
