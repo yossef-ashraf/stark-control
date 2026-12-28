@@ -1,4 +1,4 @@
-# 0.4.0 preview verification
+# 0.7.0 verification
 
 Evidence is scoped to a Windows x64 development machine. The operational catalog, private screenshots, database names and local diagnostic reports are excluded from Git. Earlier README screenshots are historical.
 
@@ -13,7 +13,7 @@ Evidence is scoped to a Windows x64 development machine. The operational catalog
 | Local DNS and TLS | Tls, Proxy. Local ports available | Temporary TLS with pinned certificate and matching hostname passed. Unknown SNI refused. No trust-store integration, automatic hosts editing or stale-domain deletion. | Partially verified |
 | Ports and diagnostics | LocalServices, EnvironmentCenter. Windows netstat | Listener PID verified against test process. External port preserved. Pages opened and filtered. Protected processes may hide paths. | Passed |
 | DBngin | Inventory, Postgres. Existing PostgreSQL tools | Fixed string port parsing. Matched live server identity and listed databases from the UI. Isolated SCRAM cluster exercised creation, select, dump, restore to a new DB, restart, value check and smart shutdown. No live migration. | Fixed and verified |
-| Other engines and clients | DatabaseRow and Commands | MySQL and Redis inventory. No management for those engines. Interactive psql and external GUI clients not verified. | Partially verified |
+| Other engines and clients | DatabaseRow, LocalServices, Commands | PostgreSQL, MySQL and Redis Start/Stop/Restart, TablePlus URI launch, interactive CLI (`psql`/`mysql`/`redis-cli`), Copy URL and Quick Services bar implemented and UI-verified. | Verified |
 | Mailpit | LocalMail. Pinned Windows executable | UI test message appeared in inbox. Automated test confirmed SMTP and API subject match. Full MIME, attachments and template rendering untested. | Partially verified |
 | Warp and project files | Desktop, ProjectFiles. Installed URI handler | Handler found. Live terminal navigation untested. JSON validation and original backup passed in disposable folder. Full file UI and catalog recovery not exercised. | Partially verified |
 | GitHub overview image | README and environment guide | Updated feature description and documented preview limitations. | Passed |

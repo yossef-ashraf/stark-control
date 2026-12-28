@@ -1,4 +1,4 @@
-# Stark Dev 0.4.0 on Windows
+# Stark Dev 0.7.0 on Windows
 
 ## Start and recover
 
@@ -25,11 +25,11 @@ Native project markers take priority over Node manifests. The application does n
 
 Kestrel listens on IPv4 loopback. HTTP tries 80, 18890, then 18892. The application uses a .test domain only when Windows resolves it to 127.0.0.1 exclusively. Otherwise try .localhost or Direct. The DNS page opens hosts in Notepad for inspection. There is no automatic cleanup or DNS replacement.
 
-Enable HTTPS preview explicitly after registering sites. The listener uses a free port from 18443 to 18462 and a one-day self-signed certificate limited to the registered local names. Disable and enable again after changing names. Windows may temporarily store the user's private key for Schannel. No CA or trust entry is installed. Browsers will warn. Keep normal browser validation enabled. Use HTTP for ordinary browsing when trust is required.
+Enable HTTPS explicitly after registering sites. You can install the optional **Stark Dev Local CA** (`Trust Local CA`) into your `CurrentUser\Root` store so Chrome and Edge trust local HTTPS certificates without warnings, or use the one-day self-signed preview without modifying trust. Remove the CA cleanly anytime with `Remove Local CA`. The DNS & HTTPS page also includes **Sync hosts** (with automatic backup) to map registered `.test` domains to `127.0.0.1`.
 
 ## Databases
 
-The database page reads DBngin metadata. PostgreSQL matching checks the executable, port, data directory and postmaster PID. The old DBngin status field alone cannot establish ownership. MySQL and Redis are inventory only. No data directories are migrated.
+The Databases page reads DBngin metadata (`DBEngines.json`) and supports starting, stopping, and restarting verified **PostgreSQL**, **MySQL**, and **Redis** instances natively, plus one-click **TablePlus ↗** launch, interactive CLI (`psql`, `mysql`, `redis-cli`), **Copy URL**, **Config**, and **Data folder** shortcuts. Close DBngin before starting or stopping instances in Stark Dev so two managers never control the same data directory. The Quick Services bar at the top of Applications provides one-click controls for databases and Mailpit.
 
 Close DBngin before using Stark Dev to start a stopped PostgreSQL cluster. Only a cluster started in this session can be stopped or restarted here. Smart shutdown waits for clients. PostgreSQL remains running when you exit. Stop it first if you want it offline. Never remove a PID file to force startup. Check the original manager and logs.
 

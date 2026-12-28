@@ -24,19 +24,22 @@ Start several trusted projects together, choose any project stack & runtime vers
 
 See the [setup and recovery guide](docs/environment.md) and [verification matrix](docs/verification.md) for tested combinations and limits.
 
-## Screenshots (0.2.x)
+## Screenshots (v0.7.0)
 
-### Applications (Grid View)
+### Applications (Grid View & Quick Services Bar)
 ![Applications Grid](docs/screenshots/applications-grid.png)
 
 ### Applications (List View)
 ![Applications List](docs/screenshots/applications-list.png)
 
+### Databases (PostgreSQL, MySQL, Redis & TablePlus)
+![Databases View](docs/screenshots/databases.png)
+
+### Local DNS & HTTPS
+![DNS & HTTPS View](docs/screenshots/dns-https.png)
+
 ### Live Logs Inspector
 ![Logs View](docs/screenshots/logs.png)
-
-### Detected Runtimes
-![Runtimes View](docs/screenshots/runtimes.png)
 
 ---
 
