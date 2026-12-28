@@ -66,6 +66,7 @@ partial class Desktop
     readonly LocalMail mail = new();
     readonly Postgres postgres = new();
     readonly AppSettings settings = AppSettings.Load();
+    Process? localPma;
     bool InCenter => page is not ("All" or "Live" or "Output");
     string centerSummary = "";
     int revision;
@@ -1044,6 +1045,38 @@ partial class Desktop
             Shell($"http://127.0.0.1:{pmaPort}/");
             return;
         }
+
+        // 1. Prefer local PHP phpMyAdmin installation (zero Docker needed!)
+        string localDir = settings.PhpMyAdminPath;
+        if (string.IsNullOrWhiteSpace(localDir) || !File.Exists(System.IO.Path.Combine(localDir, "index.php")))
+        {
+            localDir = catalog.Items.FirstOrDefault(p =>
+                p.Name.Contains("phpmyadmin", StringComparison.OrdinalIgnoreCase) &&
+                File.Exists(System.IO.Path.Combine(p.Folder, "index.php")))?.Folder ?? "";
+        }
+        if (!string.IsNullOrWhiteSpace(localDir) && File.Exists(System.IO.Path.Combine(localDir, "index.php")))
+        {
+            var php = settings.GetDefault("PHP");
+            if (string.IsNullOrEmpty(php) || !File.Exists(php))
+                php = Inventory.Scan().FirstOrDefault(t => t.Name == "PHP")?.Path ?? "";
+            if (string.IsNullOrEmpty(php))
+                throw new IOException("PHP executable not found. Configure PHP in Runtimes.");
+            if (localPma is { HasExited: false })
+            {
+                Shell($"http://127.0.0.1:{pmaPort}/");
+                return;
+            }
+            var si = Commands.Info(php, "-S", $"127.0.0.1:{pmaPort}", "-t", localDir);
+            si.WorkingDirectory = localDir;
+            si.CreateNoWindow = true;
+            localPma = Process.Start(si);
+            for (int i = 0; i < 30 && !Inventory.PortBusy(pmaPort); i++) await Task.Delay(150);
+            if (!Inventory.PortBusy(pmaPort)) throw new IOException("Local phpMyAdmin server failed to start on :" + pmaPort);
+            Shell($"http://127.0.0.1:{pmaPort}/");
+            return;
+        }
+
+        // 2. Fallback to Docker phpMyAdmin container
         try
         {
             var state = await ContainerEngine.Invoke(["inspect", "--format", "{{.State.Status}}", "stark-phpmyadmin"]);
@@ -1062,7 +1095,7 @@ partial class Desktop
         catch { }
 
         if (!Confirm(Local(
-            $"Launch phpMyAdmin (Docker) on http://127.0.0.1:{pmaPort}/ connected to MySQL :{db.Port}?\n\nMake sure Docker Desktop is running (or open Services & containers to start it).",
+            $"Launch phpMyAdmin (Docker) on http://127.0.0.1:{pmaPort}/ connected to MySQL :{db.Port}?\n\nMake sure Docker Desktop is running (or register a local phpMyAdmin folder).",
             $"تشغيل phpMyAdmin عبر Docker على http://127.0.0.1:{pmaPort}/ وربطه بـ MySQL على المنفذ {db.Port}؟\n\nتأكد من تشغيل Docker Desktop أولًا.")))
             return;
 

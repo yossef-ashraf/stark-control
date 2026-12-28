@@ -7,6 +7,7 @@ sealed class AppSettings
     public string Theme { get; set; } = "System";
     public string Language { get; set; } = "en";
     public bool MinimizeToTray { get; set; } = false;
+    public string PhpMyAdminPath { get; set; } = "";
     static string FilePath => Path.Combine(Inventory.Home, "settings.json");
     public Dictionary<string, string> DefaultRuntimes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

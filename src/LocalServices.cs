@@ -38,10 +38,14 @@ static class Commands
         var output = capture ? p.StandardOutput.ReadToEndAsync() : Task.FromResult(""); var error = capture ? p.StandardError.ReadToEndAsync() : Task.FromResult("");
         try
         {
-            await Task.WhenAll(p.WaitForExitAsync(), output, error).WaitAsync(TimeSpan.FromSeconds(45));
+            await Task.WhenAll(p.WaitForExitAsync(), output, error).WaitAsync(TimeSpan.FromSeconds(60));
         }
         catch (TimeoutException) { if (!p.HasExited) p.Kill(); throw; }
-        if (p.ExitCode != 0) throw new IOException(Path.GetFileName(exe) + " returned " + p.ExitCode + ". Check connectivity, credentials and permissions.");
+        if (p.ExitCode != 0)
+        {
+            var err = (await error).Trim();
+            throw new IOException(Path.GetFileName(exe) + " returned " + p.ExitCode + (err == "" ? ". Check connectivity, credentials and permissions." : ": " + err[..Math.Min(260, err.Length)]));
+        }
         return (await output).Trim();
     }
     public static void OpenTablePlus(Database db)
@@ -82,7 +86,9 @@ class Postgres
 
     public static bool Matches(Database db, Listener? row)
     {
-        if (row == null || !db.ValidPostgres || row.Port != db.Port || row.Network != "TCP" || !db.Exe("postgres").Equals(row.Image, StringComparison.OrdinalIgnoreCase)) return false;
+        if (row == null || !db.ValidPostgres || row.Port != db.Port || row.Network != "TCP") return false;
+        bool exeMatch = db.Exe("postgres").Equals(row.Image, StringComparison.OrdinalIgnoreCase) || (row.Image == "" && row.Owner.Equals("postgres", StringComparison.OrdinalIgnoreCase));
+        if (!exeMatch) return false;
         string pid = Path.Combine(db.DBPath, "postmaster.pid");
         if (!File.Exists(pid)) return false;
         var lines = File.ReadLines(pid).Take(4).ToArray();
@@ -92,8 +98,18 @@ class Postgres
     {
         if (row == null || row.Port != db.Port || row.Network != "TCP") return false;
         if (db.ValidPostgres) return Matches(db, row);
-        if (db.ValidMysql) return db.FindExe("mysqld").Equals(row.Image, StringComparison.OrdinalIgnoreCase);
-        if (db.ValidRedis) return db.FindExe("redis-server").Equals(row.Image, StringComparison.OrdinalIgnoreCase);
+        if (db.ValidMysql)
+        {
+            if (db.FindExe("mysqld").Equals(row.Image, StringComparison.OrdinalIgnoreCase)) return true;
+            var pidFile = Path.Combine(db.DBPath, "mysql.pid");
+            return row.Owner.Equals("mysqld", StringComparison.OrdinalIgnoreCase) && File.Exists(pidFile) && File.ReadAllText(pidFile).Trim() == row.Pid.ToString();
+        }
+        if (db.ValidRedis)
+        {
+            if (db.FindExe("redis-server").Equals(row.Image, StringComparison.OrdinalIgnoreCase)) return true;
+            var pidFile = Path.Combine(db.DBPath, "redis.pid");
+            return row.Owner.Equals("redis-server", StringComparison.OrdinalIgnoreCase) && (!File.Exists(pidFile) || File.ReadAllText(pidFile).Trim() == row.Pid.ToString());
+        }
         return false;
     }
     public bool Owned(Database db, Listener row)
@@ -104,49 +120,75 @@ class Postgres
     }
     static void Guard(Database db)
     {
-        if (!db.Supported || Process.GetProcessesByName("DBngin").Length > 0) throw new IOException("Check this instance and close DBngin first.");
+        if (!db.Supported || Process.GetProcessesByName("DBngin").Length > 0) throw new IOException("Close DBngin first before starting or stopping this database.");
+    }
+    static string LastMysqlError(Database db)
+    {
+        try
+        {
+            var err = Path.Combine(db.DBPath, "mysqld.local.err");
+            if (!File.Exists(err)) return "";
+            var lines = File.ReadLines(err).Reverse().Take(15).Reverse().Where(l => l.Contains("[ERROR]", StringComparison.OrdinalIgnoreCase)).TakeLast(2);
+            var text = string.Join(" | ", lines);
+            return text == "" ? "" : "\n" + text;
+        }
+        catch { return ""; }
     }
     public async Task Start(Database db)
     {
         Guard(db);
         if (Inventory.PortBusy(db.Port)) throw new IOException("Port " + db.Port + " is already in use.");
-        if (db.ValidPostgres)
+        Process? spawned = null;
+        try
         {
-            if (File.Exists(Path.Combine(db.DBPath, "postmaster.pid"))) throw new IOException("Port or PID file in use. No automatic cleanup.");
-            var log = Path.Combine(Inventory.Home, "Logs"); Directory.CreateDirectory(log);
-            await Commands.Run(db.Exe("pg_ctl"), "start", "-w", "-t", "30", "-D", db.DBPath, "-l", Path.Combine(log, "postgres-" + db.Port + ".log"), "-o", "-h 127.0.0.1 -p " + db.Port);
+            if (db.ValidPostgres)
+            {
+                if (File.Exists(Path.Combine(db.DBPath, "postmaster.pid"))) throw new IOException("Stale postmaster.pid found in " + db.DBPath + ". Verify no postgres process is running before removing it.");
+                var log = Path.Combine(Inventory.Home, "Logs"); Directory.CreateDirectory(log);
+                await Commands.Run(db.Exe("pg_ctl"), "start", "-w", "-t", "90", "-D", db.DBPath, "-l", Path.Combine(log, "postgres-" + db.Port + ".log"), "-o", "-h 127.0.0.1 -p " + db.Port);
+            }
+            else if (db.ValidMysql)
+            {
+                var si = Commands.Info(db.FindExe("mysqld"));
+                si.CreateNoWindow = true;
+                if (File.Exists(db.ConfigFile)) si.ArgumentList.Add("--defaults-file=" + db.ConfigFile);
+                si.ArgumentList.Add("--datadir=" + db.DBPath);
+                si.ArgumentList.Add("--bind-address=127.0.0.1");
+                si.ArgumentList.Add("--port=" + db.Port);
+                spawned = Process.Start(si);
+            }
+            else if (db.ValidRedis)
+            {
+                var si = Commands.Info(db.FindExe("redis-server"));
+                si.CreateNoWindow = true;
+                si.WorkingDirectory = db.DBPath;
+                if (File.Exists(db.ConfigFile)) si.ArgumentList.Add(db.ConfigFile);
+                si.ArgumentList.Add("--bind"); si.ArgumentList.Add("127.0.0.1");
+                si.ArgumentList.Add("--port"); si.ArgumentList.Add(db.Port.ToString());
+                si.ArgumentList.Add("--dir"); si.ArgumentList.Add(db.DBPath);
+                spawned = Process.Start(si);
+            }
+
+            // Large MySQL InnoDB data directories can take 45-70s to initialize on cold start.
+            Listener? row = null;
+            int maxChecks = db.ValidMysql ? 190 : 60;
+            for (int i = 0; i < maxChecks; i++)
+            {
+                if (spawned is { HasExited: true })
+                {
+                    var detail = db.ValidMysql ? LastMysqlError(db) : "";
+                    throw new IOException($"{db.Type} exited immediately with code {spawned.ExitCode}.{detail}");
+                }
+                row = (await Listener.Read()).FirstOrDefault(r => MatchesEngine(db, r));
+                if (row != null) break;
+                await Task.Delay(500);
+            }
+            if (row == null)
+                throw new IOException($"Timed out waiting for {db.Type} on port {db.Port}.{(db.ValidMysql ? LastMysqlError(db) : "")}");
+            using var p = Process.GetProcessById(row.Pid);
+            managed[db.DBPath] = (row.Pid, p.StartTime);
         }
-        else if (db.ValidMysql)
-        {
-            var si = Commands.Info(db.FindExe("mysqld"));
-            si.CreateNoWindow = true;
-            if (File.Exists(db.ConfigFile)) si.ArgumentList.Add("--defaults-file=" + db.ConfigFile);
-            si.ArgumentList.Add("--datadir=" + db.DBPath);
-            si.ArgumentList.Add("--bind-address=127.0.0.1");
-            si.ArgumentList.Add("--port=" + db.Port);
-            Process.Start(si);
-        }
-        else if (db.ValidRedis)
-        {
-            var si = Commands.Info(db.FindExe("redis-server"));
-            si.CreateNoWindow = true;
-            si.WorkingDirectory = db.DBPath;
-            if (File.Exists(db.ConfigFile)) si.ArgumentList.Add(db.ConfigFile);
-            si.ArgumentList.Add("--bind"); si.ArgumentList.Add("127.0.0.1");
-            si.ArgumentList.Add("--port"); si.ArgumentList.Add(db.Port.ToString());
-            si.ArgumentList.Add("--dir"); si.ArgumentList.Add(db.DBPath);
-            Process.Start(si);
-        }
-        Listener? row = null;
-        for (int i = 0; i < 40; i++)
-        {
-            row = (await Listener.Read()).FirstOrDefault(r => MatchesEngine(db, r));
-            if (row != null) break;
-            await Task.Delay(300);
-        }
-        if (row == null) throw new IOException("Unable to confirm " + db.Type + " instance identity on port " + db.Port + ".");
-        using var p = Process.GetProcessById(row.Pid);
-        managed[db.DBPath] = (row.Pid, p.StartTime);
+        finally { spawned?.Dispose(); }
     }
     public async Task Stop(Database db, bool allowVerifiedExternal = false)
     {
@@ -156,7 +198,7 @@ class Postgres
         if (!allowVerifiedExternal && !Owned(db, row)) throw new IOException("Not started by this session.");
         if (db.ValidPostgres)
         {
-            await Commands.Run(db.Exe("pg_ctl"), "stop", "-w", "-t", "30", "-D", db.DBPath, "-m", "smart");
+            await Commands.Run(db.Exe("pg_ctl"), "stop", "-w", "-t", "60", "-D", db.DBPath, "-m", "fast");
         }
         else if (db.ValidMysql)
         {
@@ -166,7 +208,7 @@ class Postgres
         {
             await Commands.Run(db.FindExe("redis-cli"), "-h", "127.0.0.1", "-p", db.Port.ToString(), "shutdown");
         }
-        for (int i = 0; i < 25 && Inventory.PortBusy(db.Port); i++) await Task.Delay(200);
+        for (int i = 0; i < 120 && Inventory.PortBusy(db.Port); i++) await Task.Delay(250);
         managed.Remove(db.DBPath);
     }
     public static async Task<string[]> Connection(Database db)

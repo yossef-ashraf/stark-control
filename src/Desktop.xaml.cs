@@ -441,7 +441,7 @@ partial class Desktop : Window
         closing = true; IsEnabled = false; timer.Stop();
         await Task.Yield();
         canClose = (await Task.WhenAll(catalog.Items.Select(Stop))).All(ok => ok);
-        if (canClose) { mail.Dispose(); await proxy.Close(); Close(); }
+        if (canClose) { try { if (localPma is { HasExited: false }) localPma.Kill(true); localPma?.Dispose(); } catch { } mail.Dispose(); await proxy.Close(); Close(); }
         else { closing = false; IsEnabled = true; timer.Start(); Notice.Show(this, "Stop failed. Check project logs and retry."); }
     }
     async Task<bool> Stop(Project p)
