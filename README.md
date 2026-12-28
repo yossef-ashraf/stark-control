@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-A4573F?style=flat-square" alt="Windows x64" />
   <img src="https://img.shields.io/badge/Framework-.NET%208%20WPF-413933?style=flat-square" alt=".NET 8 WPF" />
   <img src="https://img.shields.io/badge/Proxy-YARP%202.3-9F523B?style=flat-square" alt="YARP Reverse Proxy" />
-  <img src="https://img.shields.io/badge/Version-0.8.0%20Preview-23704F?style=flat-square" alt="Version 0.8.0" />
+  <img src="https://img.shields.io/badge/Version-0.9.0%20Preview-E04F33?style=flat-square" alt="Version 0.9.0" />
 </p>
 
 ---
@@ -26,22 +26,19 @@ See the [setup and recovery guide](docs/environment.md) and [verification matrix
 
 [Windows 0.8.0 verification, driver examples and limitations (Arabic)](docs/stark-control-ar.md)
 
-## Historical screenshots (v0.7.0)
+## Screenshots (v0.9.0 — Herd-inspired Split Workspace)
 
-### Applications (Grid View & Quick Services Bar)
-![Applications Grid](docs/screenshots/applications-grid.png)
+### Applications — Light Mode (Split List + Contextual Site Inspector)
+![Applications Light](docs/screenshots/applications-list.png)
 
-### Applications (List View)
-![Applications List](docs/screenshots/applications-list.png)
+### Applications — Dark Mode (Obsidian Theme)
+![Applications Dark](docs/screenshots/applications-grid.png)
 
 ### Databases (PostgreSQL, MySQL, Redis & TablePlus)
 ![Databases View](docs/screenshots/databases.png)
 
 ### Local DNS & HTTPS
 ![DNS & HTTPS View](docs/screenshots/dns-https.png)
-
-### Live Logs Inspector
-![Logs View](docs/screenshots/logs.png)
 
 ---
 

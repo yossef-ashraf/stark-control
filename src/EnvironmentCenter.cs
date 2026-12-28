@@ -15,7 +15,7 @@ partial class Desktop
         var report = new List<string>();
         try
         {
-            foreach (var name in new[] { "Runtime", "Databases", "Ports", "DNS & HTTPS", "Mail", "Packages", "Diagnostics", "Backups" })
+            foreach (var name in new[] { "Runtime", "Databases", "Ports", "DNS & HTTPS", "Mail", "Settings", "Packages", "Diagnostics", "Backups" })
             {
                 SetPage(name);
                 await LoadCenter();
@@ -437,6 +437,9 @@ partial class Desktop
             if (token != revision) return;
             switch (page)
             {
+                case "Settings":
+                    RenderSettingsPage();
+                    break;
                 case "Runtime":
                     await RenderRuntimesPage(token);
                     break;
@@ -516,6 +519,57 @@ partial class Desktop
         }
         catch (Exception ex) { if (token == revision) Row("Check failed", ex.Message); }
         if (token == revision) { Appearance.Refresh(Results); FilterCenter(this, null!); Update(); }
+    }
+
+    void RenderSettingsPage()
+    {
+        centerSummary = Local("Appearance, language, system health, snapshots & package downloads", "المظهر واللغة وحالة النظام والنسخ الاحتياطية وتحميل الحزم");
+
+        // Inline Herd-style Appearance card (instant live switching — zero popup!)
+        var appearanceBox = new StackPanel();
+        appearanceBox.Children.Add(new TextBlock { Text = Local("Appearance & Language", "المظهر واللغة"), FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 12) });
+
+        var row = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+        var themeBlock = new StackPanel { Margin = new Thickness(0, 0, 28, 6) };
+        themeBlock.Children.Add(new TextBlock { Text = "Theme", FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = ColorOf("#71717A"), Margin = new Thickness(0, 0, 0, 6) });
+        var themeBtns = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var opt in new[] { "Light", "Dark", "System" })
+        {
+            var b = new Button { Content = opt, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 6, 0) };
+            if (settings.Theme.Equals(opt, StringComparison.OrdinalIgnoreCase)) b.Style = (Style)FindResource("Primary");
+            b.Click += (_, _) => { settings.Theme = opt; settings.Save(); Appearance.Apply(settings); };
+            themeBtns.Children.Add(b);
+        }
+        themeBlock.Children.Add(themeBtns);
+        row.Children.Add(themeBlock);
+
+        var langBlock = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+        langBlock.Children.Add(new TextBlock { Text = "Language", FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = ColorOf("#71717A"), Margin = new Thickness(0, 0, 0, 6) });
+        var langBtns = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (code, label) in new[] { ("en", "English"), ("ar", "العربية") })
+        {
+            var b = new Button { Content = label, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 6, 0) };
+            if (settings.Language.Equals(code, StringComparison.OrdinalIgnoreCase)) b.Style = (Style)FindResource("Primary");
+            b.Click += (_, _) => { settings.Language = code; settings.Save(); Appearance.Apply(settings); };
+            langBtns.Children.Add(b);
+        }
+        langBlock.Children.Add(langBtns);
+        row.Children.Add(langBlock);
+        appearanceBox.Children.Add(row);
+        BannerCard(appearanceBox);
+
+        SectionHeader(Local("System Tools", "أدوات النظام"));
+        var diag = ServiceCard("DX", "#E1ECF8", "#2B5E9E", "Diagnostics", Local("Check key local ports, project launch readiness, and Herd links.", "فحص المنافذ المحلية وجاهزية المشاريع وروابط Herd."), null, [], "Diagnostics");
+        ActionButton(diag, "Open", () => { SetPage("Diagnostics"); return Task.CompletedTask; });
+
+        var bak = ServiceCard("BK", "#FBF0DF", "#D97706", "Backups", Local("Create and restore snapshots of your project catalog, settings, and hosts.", "إنشاء واستعادة نسخ احتياطية من المشاريع والإعدادات وملف hosts."), null, [], "Backups");
+        ActionButton(bak, "Open", () => { SetPage("Backups"); return Task.CompletedTask; });
+
+        var pkg = ServiceCard("PK", "#ECFDF5", "#059669", "Packages", Local("Official download links for PHP, Node.js, Go, Rust, Python, TablePlus & Mailpit.", "روابط التحميل الرسمية لأدوات PHP وNode.js وGo وRust وPython وTablePlus وMailpit."), null, [], "Packages");
+        ActionButton(pkg, "Open", () => { SetPage("Packages"); return Task.CompletedTask; });
+
+        var scan = ServiceCard("SC", "#F4F4F5", "#52525B", "Scan folder", Local("Discover and register multiple projects inside a workspace directory.", "اكتشاف وتسجيل عدة مشاريع داخل مجلد عمل واحد."), null, [], "Scan folder");
+        ActionButton(scan, "Scan folder", () => { Scan(this, new RoutedEventArgs()); return Task.CompletedTask; });
     }
 
     void RenderDatabasesPage(List<Listener> ports)

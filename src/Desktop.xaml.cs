@@ -80,6 +80,7 @@ partial class Desktop : Window
     {
         var p = Selected;
         Inspector.Visibility = p == null || InCenter ? Visibility.Collapsed : Visibility.Visible;
+        InspectorColumn.Width = Inspector.Visibility == Visibility.Visible ? new GridLength(324) : new GridLength(0);
         Chosen.Text = p?.Name + (p?.Run is { } run && run.Ports.Length > 0 ? "   ·   " + run.Ports : "");
         Chosen.ToolTip = Chosen.Text;
         Link.Text = p?.BrowserAddress;
@@ -104,12 +105,12 @@ partial class Desktop : Window
             : $"{Projects.Items.Count} shown   ·   {catalog.Items.Count(x => x.State == "Running")} running";
         var nodeOk = Runner.Find("node.exe") != null;
         Status.Text = Appearance.Rtl
-            ? $"{network}     •     Node {(nodeOk ? "متوفر" : "غير متوفر")}"
-            : $"{network}     •     Node {(nodeOk ? "available" : "missing")}";
+            ? $"{network} · Node {(nodeOk ? "✓" : "✗")}"
+            : $"{network} · Node {(nodeOk ? "✓" : "✗")}";
     }
     void OpenAppearance(object sender, RoutedEventArgs args) => Appearance.Choose(this, settings);
     string page = "All";
-    bool gridMode = true;
+    bool gridMode = false;
     static System.Windows.Media.Brush ColorOf(string color) => (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(Appearance.Color(color))!;
     void Navigate(object sender, RoutedEventArgs args) => SetPage((string)((Button)sender).Tag);
     void SetPage(string name)
@@ -118,10 +119,11 @@ partial class Desktop : Window
         var current = Selected;
         foreach (var button in Navigation.Children.OfType<Button>().Where(b => b.Tag != null))
         {
-            var active = (string)button.Tag == name;
-            button.Background = ColorOf(active ? "#FFFDF9" : "Transparent");
-            button.Foreground = ColorOf(active ? "#9F523B" : "#39322D");
-            button.BorderBrush = ColorOf(active ? "#E7DED3" : "Transparent");
+            var tag = (string)button.Tag;
+            var active = tag == name || (tag == "Settings" && name is "Packages" or "Diagnostics" or "Backups");
+            button.Background = ColorOf(active ? "#FFFFFF" : "Transparent");
+            button.Foreground = ColorOf(active ? "#E04F33" : "#52525B");
+            button.BorderBrush = ColorOf(active ? "#E6E6E9" : "Transparent");
         }
         Heading.Text = Appearance.T(name switch { "Live" => "Running", "Runtime" => "Runtimes", "Output" => "Logs", "All" => "Applications", _ => name });
         Tools.Visibility = ViewTools.Visibility = Projects.Visibility = InCenter ? Visibility.Collapsed : Visibility.Visible;
@@ -131,6 +133,7 @@ partial class Desktop : Window
         ShowLogs(name == "Output");
         ApplyLayout();
         Refresh(current);
+        Appearance.Refresh(this);
     }
     void ToggleLogs(object sender, RoutedEventArgs args)
     {
@@ -156,8 +159,8 @@ partial class Desktop : Window
         GridMode.Visibility = ListMode.Visibility = page == "Output" ? Visibility.Collapsed : Visibility.Visible;
         Projects.ItemsPanel = (ItemsPanelTemplate)FindResource(cards ? "Cards" : "Rows");
         Projects.ItemTemplate = (DataTemplate)FindResource(cards ? "GridProject" : "ListProject");
-        GridMode.Background = ColorOf(cards ? "#EFDCD1" : "#FFFDF9");
-        ListMode.Background = ColorOf(cards ? "#FFFDF9" : "#EFDCD1");
+        GridMode.Background = ColorOf(cards ? "#FEF2F0" : "#FFFFFF");
+        ListMode.Background = ColorOf(cards ? "#FFFFFF" : "#FEF2F0");
     }
     void SelectProject(object s, SelectionChangedEventArgs e) => Update();
     void Filter(object s, TextChangedEventArgs e) => Refresh();

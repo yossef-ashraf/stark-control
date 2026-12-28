@@ -12,6 +12,18 @@ static class Appearance
 
     static readonly Dictionary<string, string> Arabic = new()
     {
+        ["Sites"] = "المواقع",
+        ["New"] = "جديد",
+        ["Quick Actions"] = "إجراءات سريعة",
+        ["Site Details"] = "تفاصيل الموقع",
+        ["Project Path"] = "مسار المشروع",
+        ["Local Address"] = "العنوان المحلي",
+        ["Framework"] = "إطار العمل",
+        ["Docker"] = "Docker",
+        ["Network"] = "الشبكة",
+        ["Overview"] = "نظرة عامة",
+        ["General"] = "عام",
+        ["VS Code"] = "VS Code",
         ["Dashboard"] = "لوحة التحكم",
         ["Applications"] = "التطبيقات",
         ["Create project"] = "إنشاء مشروع",
@@ -165,28 +177,28 @@ static class Appearance
 
     public static string Color(string value) => !Dark ? value : value.ToUpperInvariant() switch
     {
-        "#FFFFFF" or "#FFFDF9" or "#FCFBF9" or "#FAF7F2" => "#1D2531",
-        "#F7F3EE" or "#F7F2EC" or "#F4EFE9" or "#F3EFE9" or "#EDE7DF" or "#F1EBE3" => "#242E3D",
-        "#EFDCD1" or "#FFF9F5" or "#FFF7F2" => "#3E2C25",
-        "#1C1917" or "#39322D" or "#2F2925" or "#1A1816" or "#413933" => "#F1F5FA",
-        "#655B53" or "#776358" or "#6F655C" or "#857B72" or "#796F67" or "#82756A" or "#57504A" => "#BCC6D6",
-        "#9F523B" or "#A4573F" or "#9A5038" => "#F4B092",
-        "#DDD5CA" or "#E6DFD6" or "#E5DED6" or "#E4DCD2" or "#E7DED3" => "#364457",
-        "#B9D7BE" => "#2B5E45",
-        "#E6F4EC" or "#E3F2E8" or "#E0F0E4" or "#E2F2E8" => "#1A382B",
-        "#1F6E4A" or "#23704F" or "#1F6B48" => "#6CD6A2",
-        "#FCECEB" or "#FCE8E6" => "#3E2226",
-        "#EFC5C2" => "#6B3439",
-        "#B13932" => "#F28B82",
-        "#FBF0DF" or "#F8EAD8" or "#F2E6DA" => "#3B2E1E",
-        "#E9CFA9" => "#6A5030",
-        "#9A5B13" or "#81582C" => "#F4C27A",
-        "#E1ECF8" or "#E3ECF7" or "#E0F2FE" or "#DCF0F5" => "#1E3248",
-        "#2B5E9E" or "#2A5885" or "#0369A1" or "#1B6B82" => "#88C0F7",
-        "#E6E4F5" or "#F3E5F5" => "#2D2742",
-        "#4A438A" or "#6A3287" => "#C6B7FA",
-        "#F5E4DC" => "#3B2721",
-        "#9A4226" => "#F4A484",
+        "#FFFFFF" or "#FFFDF9" or "#FCFBF9" or "#FAF7F2" or "#FAFAFB" => "#171B22",
+        "#F7F3EE" or "#F7F2EC" or "#F4EFE9" or "#F3EFE9" or "#EDE7DF" or "#F1EBE3" or "#F7F7F8" or "#F4F4F5" => "#1E232D",
+        "#EFDCD1" or "#FFF9F5" or "#FFF7F2" or "#FEF2F0" => "#2C1B18",
+        "#1C1917" or "#39322D" or "#2F2925" or "#1A1816" or "#413933" or "#18181B" => "#F4F4F5",
+        "#655B53" or "#776358" or "#6F655C" or "#857B72" or "#796F67" or "#82756A" or "#57504A" or "#52525B" or "#71717A" => "#A1A1AA",
+        "#9F523B" or "#A4573F" or "#9A5038" or "#E04F33" or "#C8432A" => "#F47258",
+        "#DDD5CA" or "#E6DFD6" or "#E5DED6" or "#E4DCD2" or "#E7DED3" or "#E6E6E9" or "#E4E4E7" or "#D4D4D8" => "#272E3B",
+        "#B9D7BE" => "#1B5E42",
+        "#E6F4EC" or "#E3F2E8" or "#E0F0E4" or "#E2F2E8" or "#ECFDF5" => "#123326",
+        "#1F6E4A" or "#23704F" or "#1F6B48" or "#059669" => "#34D399",
+        "#FCECEB" or "#FCE8E6" or "#FEF2F2" => "#361C1E",
+        "#EFC5C2" => "#5C2A2E",
+        "#B13932" or "#DC2626" => "#F87171",
+        "#FBF0DF" or "#F8EAD8" or "#F2E6DA" or "#FFFBEB" => "#332716",
+        "#E9CFA9" => "#5C4524",
+        "#9A5B13" or "#81582C" or "#D97706" => "#FBBF24",
+        "#E1ECF8" or "#E3ECF7" or "#E0F2FE" or "#DCF0F5" => "#172A40",
+        "#2B5E9E" or "#2A5885" or "#0369A1" or "#1B6B82" => "#60A5FA",
+        "#E6E4F5" or "#F3E5F5" => "#251F3A",
+        "#4A438A" or "#6A3287" => "#A78BFA",
+        "#F5E4DC" => "#33201B",
+        "#9A4226" => "#FB923C",
         _ => value
     };
 
@@ -255,18 +267,20 @@ static class Appearance
         Dark = mode == "Dark" || (mode == "System" && Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0);
         foreach (var (key, value) in new Dictionary<string, string>
         {
-            ["BgCanvas"] = "#11161E",
-            ["BgSidebar"] = "#161C26",
-            ["BgCard"] = "#1D2531",
-            ["BgSurfaceSubtle"] = "#242E3D",
-            ["BgHover"] = "#2C3748",
-            ["BgSelected"] = "#3E2C25",
-            ["BorderSubtle"] = "#2F3C4E",
-            ["BorderStrong"] = "#49586E",
-            ["TextPrimary"] = "#F1F5FA",
-            ["TextSecondary"] = "#C5CFE0",
-            ["TextMuted"] = "#95A3B8",
-            ["AccentTextBrush"] = "#F4B092"
+            ["BgCanvas"] = "#0D0F12",
+            ["BgSidebar"] = "#12151B",
+            ["BgInspector"] = "#13171E",
+            ["BgCard"] = "#171B22",
+            ["BgSurfaceSubtle"] = "#1E232D",
+            ["BgHover"] = "#252B37",
+            ["BgSelected"] = "#2C1B18",
+            ["BorderSubtle"] = "#262C38",
+            ["BorderStrong"] = "#374151",
+            ["TextPrimary"] = "#F4F4F5",
+            ["TextSecondary"] = "#A1A1AA",
+            ["TextMuted"] = "#71717A",
+            ["AccentBrush"] = "#E85D42",
+            ["AccentTextBrush"] = "#F47258"
         })
         {
             if (Dark) app.Resources[key] = new BrushConverter().ConvertFromString(value);
