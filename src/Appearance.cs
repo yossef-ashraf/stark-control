@@ -12,6 +12,11 @@ static class Appearance
 
     static readonly Dictionary<string, string> Arabic = new()
     {
+        ["＋  New"] = "＋  جديد",
+        ["Docker Up"] = "تشغيل Docker",
+        ["Docker Down"] = "إيقاف Docker",
+        ["Hide to tray"] = "إخفاء بجانب الساعة",
+        ["phpMyAdmin ↗"] = "phpMyAdmin ↗",
         ["Sites"] = "المواقع",
         ["New"] = "جديد",
         ["Quick Actions"] = "إجراءات سريعة",

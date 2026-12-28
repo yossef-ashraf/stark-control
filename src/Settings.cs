@@ -6,6 +6,7 @@ sealed class AppSettings
     public int PhpBasePort { get; set; }
     public string Theme { get; set; } = "System";
     public string Language { get; set; } = "en";
+    public bool MinimizeToTray { get; set; } = false;
     static string FilePath => Path.Combine(Inventory.Home, "settings.json");
     public Dictionary<string, string> DefaultRuntimes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

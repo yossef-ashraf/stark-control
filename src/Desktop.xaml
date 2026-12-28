@@ -148,6 +148,7 @@
    <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="0,0,0,12">
     <DockPanel>
      <StackPanel x:Name="ViewTools" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+      <Button Click="DriverTools" Name="HeaderNewProject" Content="＋  New" ToolTip="Create a new project (Native or Docker)" Padding="11,6"/>
       <Button Click="Add" Content="＋  Add project" Padding="11,6"/>
       <Button Content="Start projects…" Click="StartAll" Style="{StaticResource Primary}" Padding="12,6"/>
       <Button x:Name="StopAllButton" Content="Stop all" Click="StopAll" Padding="10,6" Margin="0"/>
@@ -263,6 +264,8 @@
      <!-- Quick Tools Links -->
      <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,8" Margin="0,12,0,0">
       <WrapPanel>
+       <Button x:Name="DockerUpBtn" Visibility="Collapsed" Style="{StaticResource Ghost}" Content="Docker Up" Click="DockerUp" FontSize="12"/>
+       <Button x:Name="DockerDownBtn" Visibility="Collapsed" Style="{StaticResource Ghost}" Content="Docker Down" Click="DockerDown" FontSize="12"/>
        <Button Style="{StaticResource Ghost}" Content="Drivers" Click="DriverTools" FontSize="12"/>
        <Button Style="{StaticResource Ghost}" Content="Scan folder" Click="Scan" FontSize="12"/>
       </WrapPanel>

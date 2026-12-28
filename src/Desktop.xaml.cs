@@ -17,6 +17,7 @@ partial class Desktop : Window
         catalog = data; foreach (var project in data.Items) project.RepairLegacyChoice(); InitializeComponent(); SetPage("All");
         tray.ContextMenuStrip = new Forms.ContextMenuStrip();
         tray.ContextMenuStrip.Items.Add("Show Stark Control", null, (_, _) => Restore());
+        tray.ContextMenuStrip.Items.Add("Hide to tray", null, (_, _) => Hide());
         tray.ContextMenuStrip.Items.Add("Dashboard", null, (_, _) => { Restore(); Overview(this, new()); });
         tray.ContextMenuStrip.Items.Add("Databases", null, (_, _) => { Restore(); SetPage("Databases"); });
         tray.ContextMenuStrip.Items.Add("Services & containers", null, (_, _) => { Restore(); Containers(this, new()); });
@@ -26,7 +27,7 @@ partial class Desktop : Window
         tray.ContextMenuStrip.Items.Add("Stop all projects", null, (_, _) => StopAll(this, new()));
         tray.ContextMenuStrip.Items.Add("Exit", null, (_, _) => Close());
         tray.DoubleClick += (_, _) => Restore(); tray.Visible = true;
-        StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
+        StateChanged += (_, _) => { if (WindowState == WindowState.Minimized && settings.MinimizeToTray) Hide(); };
         Closing += CloseAfterStop;
         void OnAppearanceChanged() { if (!closing && IsLoaded) Dispatcher.InvokeAsync(() => SetPage(page)); }
         Appearance.Changed += OnAppearanceChanged;
@@ -96,6 +97,8 @@ partial class Desktop : Window
         StopOneButton.Visibility = StartOneButton.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         RestartButton.Visibility = OpenButton.Visibility = p?.State == "Running" ? Visibility.Visible : Visibility.Collapsed;
         OpenButton.IsEnabled = p?.State == "Running";
+        bool hasCompose = p != null && (File.Exists(Path.Combine(p.Folder, "docker-compose.yml")) || File.Exists(Path.Combine(p.Folder, "compose.yaml")) || File.Exists(Path.Combine(p.Folder, "docker-compose.yaml")));
+        if (DockerUpBtn != null) DockerUpBtn.Visibility = DockerDownBtn.Visibility = hasCompose ? Visibility.Visible : Visibility.Collapsed;
         StopAllButton.IsEnabled = catalog.Items.Any(x => x.State is "Starting" or "Running" or "Stop failed");
         PathLabel.Text = p?.Folder; PathLabel.ToolTip = p?.Folder;
         var log = p?.Run?.Log ?? "Waiting for a development server…";
@@ -109,6 +112,24 @@ partial class Desktop : Window
             : $"{network} · Node {(nodeOk ? "✓" : "✗")}";
     }
     void OpenAppearance(object sender, RoutedEventArgs args) => Appearance.Choose(this, settings);
+    async void DockerUp(object sender, RoutedEventArgs args)
+    {
+        if (Selected is not { } p) return;
+        var compose = new[] { "docker-compose.yml", "compose.yaml", "docker-compose.yaml" }.Select(f => Path.Combine(p.Folder, f)).FirstOrDefault(File.Exists);
+        if (compose == null) return;
+        if (!Confirm($"Run docker compose up -d for {p.Name}?")) return;
+        try { var outText = await ContainerEngine.Invoke(["compose", "-f", compose, "up", "-d"]); Notice.Toast(this, p.Name + " Docker stack started"); }
+        catch (Exception ex) { Notice.Error(this, ex.Message); }
+    }
+    async void DockerDown(object sender, RoutedEventArgs args)
+    {
+        if (Selected is not { } p) return;
+        var compose = new[] { "docker-compose.yml", "compose.yaml", "docker-compose.yaml" }.Select(f => Path.Combine(p.Folder, f)).FirstOrDefault(File.Exists);
+        if (compose == null) return;
+        if (!Confirm($"Run docker compose down for {p.Name}?")) return;
+        try { await ContainerEngine.Invoke(["compose", "-f", compose, "down"]); Notice.Toast(this, p.Name + " Docker stack stopped"); }
+        catch (Exception ex) { Notice.Error(this, ex.Message); }
+    }
     string page = "All";
     bool gridMode = false;
     static System.Windows.Media.Brush ColorOf(string color) => (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(Appearance.Color(color))!;
@@ -251,7 +272,9 @@ partial class Desktop : Window
             ("Go", "Go"),
             ("Rust", "Rust")
         };
-        stackOptions.AddRange(Drivers.Current.Adapters.Where(x => x.Value.Run != "").Select(x => ($"{x.Key} ({x.Value.Provider})", x.Key)));
+        foreach (var x in Drivers.Current.Adapters.Where(x => x.Value.Run != ""))
+            if (!stackOptions.Any(o => o.Framework.Equals(x.Key, StringComparison.OrdinalIgnoreCase)))
+                stackOptions.Add(($"{x.Key} ({x.Value.Provider})", x.Key));
         var currentFramework = old?.Framework ?? p.Framework;
         var stackBox = new ComboBox { ItemsSource = stackOptions.Select(x => x.Label).ToList(), Padding = new Thickness(6) };
         int stackIdx = stackOptions.FindIndex(x => x.Framework.Equals(currentFramework, StringComparison.OrdinalIgnoreCase));

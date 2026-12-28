@@ -10,7 +10,7 @@ partial class Desktop
 {
     static readonly HashSet<string> WebServiceTemplates = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Adminer", "Mailpit", "Grafana", "Prometheus", "Meilisearch", "Nginx", "Caddy", "Apache"
+        "Adminer", "phpMyAdmin", "Mailpit", "Grafana", "Prometheus", "Meilisearch", "Nginx", "Caddy", "Apache"
     };
 
     void Containers(object sender, RoutedEventArgs args) => Safe(() =>
@@ -86,7 +86,7 @@ partial class Desktop
             var key = (string)type.SelectedItem;
             name.Text = key.ToLowerInvariant();
             image.Text = Template().Image;
-            port.Text = (Template().Port < 1024 ? 8080 : Template().Port).ToString();
+            port.Text = (key.Equals("phpMyAdmin", StringComparison.OrdinalIgnoreCase) ? 8081 : Template().Port < 1024 ? 8080 : Template().Port).ToString();
             secret.Clear();
             secret.Visibility = hint.Visibility = Template().Password == null ? Visibility.Collapsed : Visibility.Visible;
             if (openUiBtn != null) openUiBtn.Visibility = WebServiceTemplates.Contains(key) ? Visibility.Visible : Visibility.Collapsed;
@@ -160,6 +160,10 @@ partial class Desktop
                 throw new IOException("Enter a database password of at least 12 characters.");
             if (!Confirm($"Run {image.Text} as {id} on 127.0.0.1:{n}? Docker will retain volume {id}-data. Use trusted images only.")) return "Cancelled";
             var command = new List<string> { "run", "-d", "--name", id, "--label", "stark.control=managed", "-p", $"127.0.0.1:{n}:{t.Port}", "-v", id + "-data:" + t.Data };
+            if (image.Text.Contains("phpmyadmin", StringComparison.OrdinalIgnoreCase))
+            {
+                command.AddRange(["--add-host=host.docker.internal:host-gateway", "-e", "PMA_ARBITRARY=1", "-e", "PMA_HOST=host.docker.internal"]);
+            }
             if (t.Password != null) command.AddRange(["--env", t.Password]);
             command.Add(image.Text);
             var pwd = secret.Password; secret.Clear();

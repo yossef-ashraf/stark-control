@@ -555,6 +555,19 @@ partial class Desktop
         }
         langBlock.Children.Add(langBtns);
         row.Children.Add(langBlock);
+
+        var trayBlock = new StackPanel { Margin = new Thickness(28, 0, 0, 6) };
+        trayBlock.Children.Add(new TextBlock { Text = Local("Minimize Behavior", "سلوك التصغير"), FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = ColorOf("#71717A"), Margin = new Thickness(0, 0, 0, 6) });
+        var trayBtns = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (toTray, label) in new[] { (false, Local("Taskbar", "شريط المهام")), (true, Local("System Tray", "أيقونة الساعة")) })
+        {
+            var b = new Button { Content = label, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 0) };
+            if (settings.MinimizeToTray == toTray) b.Style = (Style)FindResource("Primary");
+            b.Click += (_, _) => { settings.MinimizeToTray = toTray; settings.Save(); _ = LoadCenter(); };
+            trayBtns.Children.Add(b);
+        }
+        trayBlock.Children.Add(trayBtns);
+        row.Children.Add(trayBlock);
         appearanceBox.Children.Add(row);
         BannerCard(appearanceBox);
 
@@ -994,6 +1007,10 @@ partial class Desktop
         if (verified)
         {
             ActionButton(row, "TablePlus ↗", () => { Commands.OpenTablePlus(db); return Task.CompletedTask; }, false, "#FBF0DF", "#9A5B13", "#E9CFA9");
+            if (db.ValidMysql)
+            {
+                ActionButton(row, "phpMyAdmin ↗", async () => await OpenPhpMyAdmin(db), false, "#E1ECF8", "#2B5E9E", "#BFD7F2");
+            }
             var cliLabel = db.Type switch { "postgresql" => "psql", "mysql" => "mysql", "redis" => "redis-cli", _ => "CLI" };
             ActionButton(row, cliLabel, () => { Commands.OpenDatabaseCli(db); return Task.CompletedTask; });
         }
@@ -1017,5 +1034,48 @@ partial class Desktop
             var restored = await Postgres.Restore(db, select.FileName);
             Notice.Show(this, "Restored to " + restored, "PostgreSQL");
         });
+    }
+
+    async Task OpenPhpMyAdmin(Database db)
+    {
+        const int pmaPort = 8081;
+        if (Inventory.PortBusy(pmaPort))
+        {
+            Shell($"http://127.0.0.1:{pmaPort}/");
+            return;
+        }
+        try
+        {
+            var state = await ContainerEngine.Invoke(["inspect", "--format", "{{.State.Status}}", "stark-phpmyadmin"]);
+            if (state.Equals("running", StringComparison.OrdinalIgnoreCase))
+            {
+                Shell($"http://127.0.0.1:{pmaPort}/");
+                return;
+            }
+            if (Confirm(Local($"Start existing stark-phpmyadmin container on http://127.0.0.1:{pmaPort}/?", $"تشغيل حاوية stark-phpmyadmin الموجودة على http://127.0.0.1:{pmaPort}/؟")))
+            {
+                await ContainerEngine.Invoke(["start", "stark-phpmyadmin"]);
+                Shell($"http://127.0.0.1:{pmaPort}/");
+            }
+            return;
+        }
+        catch { }
+
+        if (!Confirm(Local(
+            $"Launch phpMyAdmin (Docker) on http://127.0.0.1:{pmaPort}/ connected to MySQL :{db.Port}?\n\nMake sure Docker Desktop is running (or open Services & containers to start it).",
+            $"تشغيل phpMyAdmin عبر Docker على http://127.0.0.1:{pmaPort}/ وربطه بـ MySQL على المنفذ {db.Port}؟\n\nتأكد من تشغيل Docker Desktop أولًا.")))
+            return;
+
+        await ContainerEngine.Invoke([
+            "run", "-d", "--name", "stark-phpmyadmin", "--label", "stark.control=managed",
+            "--add-host=host.docker.internal:host-gateway",
+            "-e", "PMA_ARBITRARY=1",
+            "-e", "PMA_HOST=host.docker.internal",
+            "-e", "PMA_PORT=" + db.Port,
+            "-p", $"127.0.0.1:{pmaPort}:80",
+            "phpmyadmin:latest"
+        ]);
+        await Task.Delay(1200);
+        Shell($"http://127.0.0.1:{pmaPort}/");
     }
 }
