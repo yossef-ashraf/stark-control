@@ -16,7 +16,7 @@ internal partial class LaunchPicker : Window
         InitializeComponent();
         Owner = owner; this.group = group;
         Title = group ? "Start projects" : "Start project";
-        Subtitle.Text = group ? "Choose projects to run together. Stark Dev remembers your selection." : "Review the command before starting this project.";
+        Subtitle.Text = group ? "Choose projects to run together. Stark Control remembers your selection." : "Review the command before starting this project.";
         Height = Math.Min(SystemParameters.WorkArea.Height - 40, group ? 680 : 390);
         Toolbar.Visibility = group ? Visibility.Visible : Visibility.Collapsed;
         foreach (var button in new[] { SelectButton, ClearButton, CancelButton }) button.Style = (Style)owner.FindResource(typeof(Button));

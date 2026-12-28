@@ -25,7 +25,38 @@ partial class Desktop
                 if (Results.Children.OfType<Border>().Any(r => r.Tag is string s && s.Length > 0 && r.Visibility == Visibility.Visible)) throw new IOException("Filter " + name);
                 CenterSearch.Clear(); report.Add(name + " passed");
             }
-            SetPage("All"); report.Add("PASS");
+            SetPage("All");
+            void CheckDialog(Action show, string title)
+            {
+                string actual = "";
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    var w = OwnedWindows.OfType<Window>().LastOrDefault(x => x.IsVisible);
+                    if (w == null) return;
+                    actual = w.Title;
+                    w.Close();
+                }));
+                show();
+                if (!actual.Contains(title)) throw new IOException("Unexpected dialog " + actual);
+                report.Add(title + " passed");
+            }
+            var original = AppSettings.Load();
+            Appearance.Apply(new AppSettings { Theme = "Dark", Language = "ar" });
+            SetPage("All");
+            if (!Appearance.Dark || FlowDirection != FlowDirection.RightToLeft || Heading.Text != "التطبيقات") throw new IOException("Arabic dark switch");
+            CheckDialog(() => Overview(this, new RoutedEventArgs()), "لوحة التحكم");
+            CheckDialog(() => Containers(this, new RoutedEventArgs()), "الحاويات");
+            Appearance.Apply(new AppSettings { Theme = "Light", Language = "en" });
+            SetPage("All");
+            if (Appearance.Dark || FlowDirection != FlowDirection.LeftToRight || Heading.Text != "Applications") throw new IOException("English light switch");
+            report.Add("Arabic RTL / English LTR / Dark / Light passed");
+            CheckDialog(() => DriverTools(CreateProject, new RoutedEventArgs()), "Runtime drivers");
+            CheckDialog(() => Containers(this, new RoutedEventArgs()), "Services");
+            CheckDialog(() => Overview(this, new RoutedEventArgs()), "Dashboard");
+            CheckDialog(() => Appearance.Choose(this, settings), "Appearance");
+            CheckDialog(() => Confirm("Test confirmation"), "Stark Control");
+            Appearance.Apply(original);
+            report.Add("PASS");
         }
         catch (Exception ex) { report.Add(ex.Message); }
         File.WriteAllLines(System.IO.Path.Combine(AppContext.BaseDirectory, "check-ui.txt"), report);
@@ -190,7 +221,7 @@ partial class Desktop
             if (changing) return;
             changing = true; b.IsEnabled = false;
             try { await action(); }
-            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Stark Dev"); }
+            catch (Exception ex) { Notice.Error(this, ex.Message); }
             finally { changing = false; b.IsEnabled = true; }
         };
         row.Children.Add(b);
@@ -268,7 +299,7 @@ partial class Desktop
             if (changing) return;
             changing = true; b.IsEnabled = false; b.Content = "Working…";
             try { await action(); }
-            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Stark Dev"); }
+            catch (Exception ex) { Notice.Error(this, ex.Message); }
             finally
             {
                 changing = false; b.IsEnabled = true; b.Content = label;
@@ -284,7 +315,7 @@ partial class Desktop
     }
 
     void LinkButton(WrapPanel row, string label, string path) => ActionButton(row, label, () => { Shell(path); return Task.CompletedTask; });
-    bool Confirm(string message) => MessageBox.Show(this, message, "Stark Dev", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+    bool Confirm(string message) => Notice.Show(this, message, "Stark Control", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     async Task LoadQuickServices()
     {
@@ -314,7 +345,7 @@ partial class Desktop
                     FontSize = 11.5,
                     IsEnabled = running || !busy
                 };
-                if (!running && !busy) { toggle.Background = ColorOf("#23704F"); toggle.Foreground = ColorOf("#FFFFFF"); toggle.BorderBrush = ColorOf("#1E6245"); }
+                if (!running && !busy) { toggle.Background = new SolidColorBrush(Color.FromRgb(0x1F, 0x6E, 0x4A)); toggle.Foreground = Brushes.White; toggle.BorderBrush = new SolidColorBrush(Color.FromRgb(0x1B, 0x5E, 0x3F)); }
                 else if (running) { toggle.Background = ColorOf("#FCECEB"); toggle.Foreground = ColorOf("#B13932"); toggle.BorderBrush = ColorOf("#EFC5C2"); }
                 toggle.Click += async (_, _) =>
                 {
@@ -328,7 +359,7 @@ partial class Desktop
                         }
                         else await postgres.Start(db);
                     }
-                    catch (Exception ex) { MessageBox.Show(this, ex.Message, "Stark Dev"); }
+                    catch (Exception ex) { Notice.Error(this, ex.Message); }
                     finally { changing = false; await LoadQuickServices(); if (page == "Databases") await LoadCenter(); }
                 };
                 pill.Children.Add(toggle);
@@ -358,14 +389,14 @@ partial class Desktop
                 mp.Children.Add(new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 7, 0), Fill = ColorOf(mail.Ready ? "#23704F" : "#B5ABA2") });
                 mp.Children.Add(new TextBlock { Text = mail.Ready ? $"Mailpit :{mail.Smtp}" : "Mailpit", FontWeight = FontWeights.SemiBold, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
                 var mBtn = new Button { Content = mail.Active ? "Stop" : "Start", Padding = new Thickness(9, 2, 9, 2), Margin = new Thickness(0, 0, 4, 0), FontSize = 11.5 };
-                if (!mail.Active) { mBtn.Background = ColorOf("#23704F"); mBtn.Foreground = ColorOf("#FFFFFF"); mBtn.BorderBrush = ColorOf("#1E6245"); }
+                if (!mail.Active) { mBtn.Background = new SolidColorBrush(Color.FromRgb(0x1F, 0x6E, 0x4A)); mBtn.Foreground = Brushes.White; mBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(0x1B, 0x5E, 0x3F)); }
                 else { mBtn.Background = ColorOf("#FCECEB"); mBtn.Foreground = ColorOf("#B13932"); mBtn.BorderBrush = ColorOf("#EFC5C2"); }
                 mBtn.Click += async (_, _) =>
                 {
                     if (changing) return;
                     changing = true; mBtn.IsEnabled = false; mBtn.Content = "…";
                     try { if (mail.Active) mail.Dispose(); else await mail.Start(); }
-                    catch (Exception ex) { MessageBox.Show(this, ex.Message, "Stark Dev"); }
+                    catch (Exception ex) { Notice.Error(this, ex.Message); }
                     finally { changing = false; await LoadQuickServices(); if (page == "Mail") await LoadCenter(); }
                 };
                 mp.Children.Add(mBtn);
@@ -388,6 +419,7 @@ partial class Desktop
             }
 
             QuickServicesBorder.Visibility = !InCenter && QuickServices.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Appearance.Refresh(QuickServices);
         }
         catch { }
     }
@@ -483,7 +515,7 @@ partial class Desktop
             }
         }
         catch (Exception ex) { if (token == revision) Row("Check failed", ex.Message); }
-        if (token == revision) { FilterCenter(this, null!); Update(); }
+        if (token == revision) { Appearance.Refresh(Results); FilterCenter(this, null!); Update(); }
     }
 
     void RenderDatabasesPage(List<Listener> ports)
@@ -548,7 +580,7 @@ partial class Desktop
         var defaultsPanel = new StackPanel();
         defaultsPanel.Children.Add(new TextBlock { Text = "Global Default Runtimes (used for new projects · global PATH stays clean)", FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) });
         var grid = new WrapPanel();
-        foreach (var lang in new[] { "PHP", "Node.js", "Nginx" })
+        foreach (var lang in Drivers.Current.Providers.Keys.Append("Nginx").Distinct())
         {
             var matches = tools.Where(t => t.Name == lang).ToList();
             if (matches.Count == 0) continue;
@@ -579,7 +611,7 @@ partial class Desktop
             ("PHP Versions & Tools", ["PHP", "Composer", "Laravel"]),
             ("Node.js & Package Managers", ["Node.js", "npm", "pnpm", "Yarn", "Bun"]),
             ("Web Servers", ["Nginx", "Apache", "Caddy"]),
-            ("Other Languages", ["Go", "Rust", "rustup", "Python", ".NET", "Java"]),
+            ("Other Languages", ["Ruby", "Go", "Rust", "rustup", "Python", ".NET", "Java", "Deno", "uv", "Poetry", "Docker", "Podman"]),
             ("Database Engines & Developer Tools", ["postgres", "mysqld", "mariadbd", "mongod", "redis-server", "valkey-server", "memcached", "TablePlus", "Warp", "Mailpit", "Git"])
         };
 
@@ -612,7 +644,7 @@ partial class Desktop
             SectionHeader(header);
             foreach (var t in matched)
             {
-                bool canDefault = t.Name is "PHP" or "Node.js" or "Go" or "Rust" or "Python" or "Nginx" or "Apache" or "Caddy";
+                bool canDefault = t.Name is "Ruby" or "PHP" or "Node.js" or "Go" or "Rust" or "Python" or "Nginx" or "Apache" or "Caddy";
                 bool isDef = canDefault && settings.GetDefault(t.Name).Equals(t.Path, StringComparison.OrdinalIgnoreCase);
                 var (code, bg, fg) = StyleFor(t.Name);
                 var pills = new List<Border> { Pill(t.Source, "#F3EFE9", "#655B53") };
@@ -623,6 +655,21 @@ partial class Desktop
                     ActionButton(row, "Set default", () => { settings.SetDefault(t.Name, t.Path); return Task.CompletedTask; }, true, "#FFFFFF", "#2F2925", "#DDD5CA");
                 if (t.Name == "PHP")
                 {
+                    ActionButton(row, "Base port", () =>
+                    {
+                        var input = new TextBox { Text = settings.PhpBasePort.ToString(), Margin = new Thickness(10) };
+                        var save = new Button { Content = "Save for new PHP sites (0 = auto)", Padding = new Thickness(10) };
+                        var layout = new StackPanel { Margin = new Thickness(18) };
+                        layout.Children.Add(input); layout.Children.Add(save);
+                        var dialog = new Window { Title = "Preferred PHP port", Content = layout, Owner = this, Width = 380, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                        save.Click += (_, _) =>
+                        {
+                            if (!int.TryParse(input.Text, out int n) || (n != 0 && n is < 1024 or > 65535)) { Notice.Error(dialog, "Use 0 or 1024–65535."); return; }
+                            try { settings.PhpBasePort = n; settings.Save(); dialog.Close(); } catch (Exception ex) { Notice.Error(dialog, ex.Message); }
+                        };
+                        dialog.ShowDialog();
+                        return Task.CompletedTask;
+                    });
                     ActionButton(row, "php.ini", async () =>
                     {
                         var (ini, _) = await Commands.InspectPhp(t.Path);
@@ -708,10 +755,10 @@ partial class Desktop
         {
             ActionButton(btns, "Trust Local CA", () =>
             {
-                if (Confirm("Create a local 'Stark Dev Local CA' and add it to your CurrentUser Trusted Root store?\n\nWindows will ask for confirmation. You can remove it anytime from this page."))
+                if (Confirm("Create a local 'Stark Control Local CA' and add it to your CurrentUser Trusted Root store?\n\nWindows will ask for confirmation. You can remove it anytime from this page."))
                 {
                     LocalCa.Install();
-                    MessageBox.Show(this, "Local Dev CA installed. Restart HTTPS (if enabled) so new sites use trusted certificates.", "Stark Dev");
+                    Notice.Show(this, "Local Dev CA installed. Restart HTTPS (if enabled) so new sites use trusted certificates.", "Stark Control");
                 }
                 return Task.CompletedTask;
             }, true, "#FFFFFF", "#2F2925", "#DDD5CA");
@@ -720,7 +767,7 @@ partial class Desktop
         {
             ActionButton(btns, "Remove Local CA", () =>
             {
-                if (Confirm("Remove 'Stark Dev Local CA' from your CurrentUser Trusted Root store and delete local CA keys?"))
+                if (Confirm("Remove 'Stark Control Local CA' from your CurrentUser Trusted Root store and delete local CA keys?"))
                     LocalCa.Remove();
                 return Task.CompletedTask;
             }, true, "#FFFFFF", "#B13932", "#EFC5C2");
@@ -728,13 +775,13 @@ partial class Desktop
 
         ActionButton(btns, "Sync hosts", async () =>
         {
-            var domains = catalog.Items.Select(s => s.Domain).Distinct().OrderBy(x => x).ToList();
+            var domains = catalog.Items.SelectMany(s => s.Domains).Distinct().OrderBy(x => x).ToList();
             if (domains.Count == 0) throw new IOException("Register projects first.");
             if (Confirm("Back up hosts and sync these local .test entries to 127.0.0.1?\nWindows may ask for Administrator approval.\n\n" + string.Join("\n", domains.Select(d => "127.0.0.1 " + d))))
             {
                 await LocalCa.SyncHosts(catalog.Items);
                 await Task.WhenAll(catalog.Items.Select(ResolveAddress));
-                MessageBox.Show(this, "Synced " + domains.Count + " .test domain(s) to hosts.", "Stark Dev");
+                Notice.Show(this, "Synced " + domains.Count + " .test domain(s) to hosts.", "Stark Control");
             }
         }, true, "#FFFFFF", "#2F2925", "#DDD5CA");
         ActionButton(btns, "View hosts", () => { Process.Start(Commands.Info(System.IO.Path.Combine(Environment.SystemDirectory, "notepad.exe"), Inventory.Hosts)); return Task.CompletedTask; });
@@ -816,10 +863,11 @@ partial class Desktop
             if (tool.Name == "Node.js") p.NodeFolder = System.IO.Path.GetDirectoryName(tool.Path) ?? "";
             else
             {
-                if (tool.Name == "PHP" && p.Framework is not ("PHP" or "Laravel")) p.Framework = File.Exists(System.IO.Path.Combine(p.Folder, "artisan")) ? "Laravel" : "PHP";
+                if (tool.Name == "Ruby" && p.Runtime != "Ruby") throw new IOException("Select a Ruby project.");
+                if (tool.Name == "PHP" && p.Runtime != "PHP") p.Framework = File.Exists(System.IO.Path.Combine(p.Folder, "artisan")) ? "Laravel" : "PHP";
                 else if (tool.Name is "Nginx" or "Apache" or "Caddy") p.Framework = "Static";
-                else if (tool.Name == "Python") p.Framework = "Django";
-                else if (tool.Name is "Go" or "Rust") p.Framework = tool.Name;
+                else if (tool.Name == "Python" && p.Runtime != tool.Name) p.Framework = "Django";
+                else if (tool.Name is "Go" or "Rust" && p.Runtime != tool.Name) p.Framework = tool.Name;
                 p.RuntimePath = tool.Path;
                 if (p.Native) p.Script = "serve";
             }
@@ -827,7 +875,7 @@ partial class Desktop
             catalog.Save();
             dialog.DialogResult = true;
             Refresh(p);
-            MessageBox.Show(this, $"Assigned {tool.Display} to {p.Name}.", "Stark Dev");
+            Notice.Show(this, $"Assigned {tool.Display} to {p.Name}.", "Stark Control");
         });
         dialog.ShowDialog();
     }
@@ -836,7 +884,7 @@ partial class Desktop
     {
         if (catalog.Items.Any(p => p.Run?.Reservations.Any() == true)) throw new IOException("Stop projects first.");
         var next = new Catalog(System.IO.Path.Combine(dir, "projects.json")).Items;
-        if (next.Select(p => p.Domain).Distinct().Count() != next.Count || next.Any(p => !Regex.IsMatch(p.Domain, @"\A[a-z0-9][a-z0-9-]{0,62}\.test\z") || !System.IO.Path.IsPathFullyQualified(p.Folder))) throw new IOException("Invalid catalog.");
+        if (next.SelectMany(p => p.Domains).Distinct().Count() != next.Sum(p => 1 + p.Aliases.Length) || next.Any(p => !p.ValidDomains || !System.IO.Path.IsPathFullyQualified(p.Folder))) throw new IOException("Invalid catalog.");
         if (!Confirm("Replace the project list with " + next.Count + " entries? A snapshot will be saved first. No projects will start.")) return;
         Inventory.Backup(); var previous = catalog.Items;
         catalog.Items = next;
@@ -913,7 +961,7 @@ partial class Desktop
             var select = new OpenFileDialog { InitialDirectory = System.IO.Path.Combine(Inventory.Home, "Backups"), Filter = "Stark PostgreSQL backup|*.dump" };
             if (select.ShowDialog(this) != true || !Confirm("Restore this trusted dump into a NEW database on " + db.Address + "? Dumps can execute arbitrary SQL. Roles and grants are skipped.\n" + select.FileName)) return;
             var restored = await Postgres.Restore(db, select.FileName);
-            MessageBox.Show(this, "Restored to " + restored, "PostgreSQL");
+            Notice.Show(this, "Restored to " + restored, "PostgreSQL");
         });
     }
 }

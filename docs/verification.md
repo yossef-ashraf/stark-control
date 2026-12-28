@@ -1,4 +1,6 @@
-# 0.7.0 verification
+# Historical 0.7.0 verification
+
+See the [0.8.0 verification report](stark-control-ar.md) for current results.
 
 Evidence is scoped to a Windows x64 development machine. The operational catalog, private screenshots, database names and local diagnostic reports are excluded from Git. Earlier README screenshots are historical.
 

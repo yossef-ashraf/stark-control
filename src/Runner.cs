@@ -10,6 +10,7 @@ sealed public class Runner(Project p)
     public IEnumerable<int> Reservations => State is "Starting" or "Running" or "Stopping" or "Stop failed" ? plan.Select(s => s.Port) : [];
     public string Ports => string.Join("  ·  ", plan.Select(s => s.Label + " :" + s.Port));
     public string State { get; private set; } = "Stopped";
+    readonly HashSet<string> hidden = [];
     readonly Queue<string> lines = new();
     public string Log { get { lock (lines) return string.Join(Environment.NewLine, lines); } }
     public void Write(string? s)
@@ -17,6 +18,7 @@ sealed public class Runner(Project p)
         if (s == null) return;
         lock (lines)
         {
+            foreach (var value in hidden) if (s.Contains(value, StringComparison.Ordinal)) { s = "[sensitive line hidden]"; break; }
             if (lines.Count >= 600) lines.Dequeue();
             lines.Enqueue(Regex.IsMatch(s, "password|secret|token|api[_-]?key|authorization|private key|://[^/ ]+@", RegexOptions.IgnoreCase) ? "[sensitive line hidden]" : s[..Math.Min(s.Length, 3000)]);
         }
@@ -55,13 +57,22 @@ sealed public class Runner(Project p)
             CreateNoWindow = true
         };
         if (pkg.Framework == "Static") si.WorkingDirectory = StaticServer.Prepare(pkg, service.Port);
+        if (pkg.Driver != null) foreach (var (key, value) in pkg.Driver.Env) si.Environment[key] = Drivers.Expand(value, service.Port, pkg.Domain);
+        foreach (var (key, encrypted) in p.ProtectedEnvironment)
+        {
+            var value = ProjectSecrets.Open(encrypted);
+            if (value.Length > 0) lock (lines) hidden.Add(value);
+            si.Environment[ProjectSecrets.Validate(key)] = value;
+        }
         service.Configure(si, plan, p);
         if (pkg.Framework == "Go") { si.Environment["GOTOOLCHAIN"] = "local"; si.Environment["GOPROXY"] = "off"; }
-        if (pkg.Native) si.Environment["PATH"] = Path.GetDirectoryName(manager) + ";" + si.Environment["PATH"];
+        if (pkg.Native) PortableTools.SetPath(si, Path.GetDirectoryName(manager) ?? "");
         else if (pkg.NodeFolder != "") si.Environment["PATH"] = pkg.NodeFolder + ";" + si.Environment["PATH"];
-        var flags = service.Script == "dev" ? pkg.Framework switch
+        var flags = service.Script == "dev" || (pkg.Framework == "@angular/core" && service.Script == "start") ? pkg.Framework switch
         {
+            "react" or "vue" or "svelte" when pkg.UsesVite(service.Script) => $"--host 127.0.0.1 --port {service.Port}",
             "vite" or "astro" or "nuxt" or "@sveltejs/kit" => $"--host 127.0.0.1 --port {service.Port}",
+            "@angular/core" => $"--host 127.0.0.1 --port {service.Port}",
             "next" => $"--hostname 127.0.0.1 --port {service.Port}",
             _ => ""
         } : "";
@@ -92,7 +103,7 @@ sealed public class Runner(Project p)
         {
             State = "Starting"; launched = now; Write("Waiting for service restart...");
         }
-        if (State == "Starting" && now - launched > TimeSpan.FromSeconds(120))
+        if (State == "Starting" && now - launched > TimeSpan.FromSeconds(p.Runtime == "Rust" ? 1800 : 120))
         {
             Write("Missing listener: " + string.Join(", ", missing.Select(x => x.Label + " :" + x.Port)));
             _ = StopAsync("Failed");

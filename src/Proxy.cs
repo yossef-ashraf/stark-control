@@ -12,8 +12,8 @@ sealed partial class Proxy
     readonly ConcurrentDictionary<string, Project> routes = new(StringComparer.OrdinalIgnoreCase);
     readonly HttpMessageInvoker client = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.Zero });
     WebApplication? app;
-    public void Register(Project p) { routes[p.Domain] = p; routes[p.LocalAlias] = p; }
-    public void Remove(Project p) { routes.TryRemove(p.Domain, out _); routes.TryRemove(p.LocalAlias, out _); }
+    public void Register(Project p) { if (!p.ValidDomains) throw new IOException("Invalid domain."); foreach (var host in p.Hostnames) routes[host] = p; }
+    public void Remove(Project p) { foreach (var host in routes.Where(x => x.Value == p).Select(x => x.Key)) routes.TryRemove(host, out _); }
     public async Task Start(int port = 80) => app = await Listen(port);
     async Task<WebApplication> Listen(int port, Action<Microsoft.AspNetCore.Server.Kestrel.Core.ListenOptions>? setup = null, HashSet<string>? names = null)
     {

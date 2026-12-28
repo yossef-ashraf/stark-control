@@ -8,7 +8,7 @@ partial class Desktop : Window
     readonly Catalog catalog;
     readonly Proxy proxy = new();
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    readonly Forms.NotifyIcon tray = new() { Text = "Stark Dev", Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) };
+    readonly Forms.NotifyIcon tray = new() { Text = "Stark Control", Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) };
     string network = "Starting proxy";
     int proxyPort;
     Project? Selected => Projects.SelectedItem as Project;
@@ -16,8 +16,10 @@ partial class Desktop : Window
     {
         catalog = data; foreach (var project in data.Items) project.RepairLegacyChoice(); InitializeComponent(); SetPage("All");
         tray.ContextMenuStrip = new Forms.ContextMenuStrip();
-        tray.ContextMenuStrip.Items.Add("Show Stark Dev", null, (_, _) => Restore());
+        tray.ContextMenuStrip.Items.Add("Show Stark Control", null, (_, _) => Restore());
+        tray.ContextMenuStrip.Items.Add("Dashboard", null, (_, _) => { Restore(); Overview(this, new()); });
         tray.ContextMenuStrip.Items.Add("Databases", null, (_, _) => { Restore(); SetPage("Databases"); });
+        tray.ContextMenuStrip.Items.Add("Services & containers", null, (_, _) => { Restore(); Containers(this, new()); });
         tray.ContextMenuStrip.Items.Add("Runtimes", null, (_, _) => { Restore(); SetPage("Runtime"); });
         tray.ContextMenuStrip.Items.Add("Mailpit", null, (_, _) => { Restore(); SetPage("Mail"); });
         tray.ContextMenuStrip.Items.Add(new Forms.ToolStripSeparator());
@@ -26,7 +28,9 @@ partial class Desktop : Window
         tray.DoubleClick += (_, _) => Restore(); tray.Visible = true;
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
         Closing += CloseAfterStop;
-        Closed += (_, _) => tray.Dispose();
+        void OnAppearanceChanged() { if (!closing && IsLoaded) Dispatcher.InvokeAsync(() => SetPage(page)); }
+        Appearance.Changed += OnAppearanceChanged;
+        Closed += (_, _) => { Appearance.Changed -= OnAppearanceChanged; tray.Dispose(); };
         Loaded += async (_, _) =>
         {
             Refresh();
@@ -69,7 +73,7 @@ partial class Desktop : Window
         var list = catalog.Items.Where(p => page != "Live" || p.State is "Starting" or "Running" or "Stopping" or "Stop failed").Where(p => (p.Name + " " + p.Domain + " " + p.Category + " " + p.Framework).Contains(Search.Text, StringComparison.OrdinalIgnoreCase)).ToList();
         Projects.ItemsSource = list; Projects.SelectedItem = focus != null && list.Contains(focus) ? focus : list.FirstOrDefault();
         Empty.Visibility = !InCenter && list.Count == 0 ? Visibility.Visible : Visibility.Hidden;
-        Empty.Text = page == "Live" && Search.Text == "" ? "No running applications" : catalog.Items.Count == 0 ? "Add a project folder to get started." : "No matching projects";
+        Empty.Text = Appearance.T(page == "Live" && Search.Text == "" ? "No running applications" : catalog.Items.Count == 0 ? "Add a project folder to get started." : "No matching projects");
         Update();
     }
     void Update()
@@ -84,7 +88,7 @@ partial class Desktop : Window
         DirectButton.IsEnabled = p?.State == "Running";
         Actions.IsEnabled = p != null;
         StopOneButton.IsEnabled = p?.State is "Starting" or "Running" or "Stop failed";
-        StopOneButton.Content = p?.State == "Stopping" ? "Stopping…" : "Stop";
+        StopOneButton.Content = Appearance.T(p?.State == "Stopping" ? "Stopping…" : "Stop");
         StartOneButton.IsEnabled = p?.State is "Stopped" or "Exited" or "Failed";
         RestartButton.IsEnabled = p?.State != "Stopping";
         StartOneButton.Visibility = StopOneButton.IsEnabled || p?.State == "Stopping" ? Visibility.Collapsed : Visibility.Visible;
@@ -95,12 +99,18 @@ partial class Desktop : Window
         PathLabel.Text = p?.Folder; PathLabel.ToolTip = p?.Folder;
         var log = p?.Run?.Log ?? "Waiting for a development server…";
         if (Logs.Text != log) { Logs.Text = log; Logs.ScrollToEnd(); }
-        Summary.Text = InCenter ? centerSummary : $"{Projects.Items.Count} shown   ·   {catalog.Items.Count(x => x.State == "Running")} running";
-        Status.Text = $"{network}     •     Node {(Runner.Find("node.exe") == null ? "missing" : "available")}";
+        Summary.Text = InCenter ? centerSummary : Appearance.Rtl
+            ? $"معروض {Projects.Items.Count}   ·   قيد التشغيل {catalog.Items.Count(x => x.State == "Running")}"
+            : $"{Projects.Items.Count} shown   ·   {catalog.Items.Count(x => x.State == "Running")} running";
+        var nodeOk = Runner.Find("node.exe") != null;
+        Status.Text = Appearance.Rtl
+            ? $"{network}     •     Node {(nodeOk ? "متوفر" : "غير متوفر")}"
+            : $"{network}     •     Node {(nodeOk ? "available" : "missing")}";
     }
+    void OpenAppearance(object sender, RoutedEventArgs args) => Appearance.Choose(this, settings);
     string page = "All";
     bool gridMode = true;
-    static System.Windows.Media.Brush ColorOf(string color) => (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(color)!;
+    static System.Windows.Media.Brush ColorOf(string color) => (System.Windows.Media.Brush)new System.Windows.Media.BrushConverter().ConvertFromString(Appearance.Color(color))!;
     void Navigate(object sender, RoutedEventArgs args) => SetPage((string)((Button)sender).Tag);
     void SetPage(string name)
     {
@@ -113,7 +123,7 @@ partial class Desktop : Window
             button.Foreground = ColorOf(active ? "#9F523B" : "#39322D");
             button.BorderBrush = ColorOf(active ? "#E7DED3" : "Transparent");
         }
-        Heading.Text = name switch { "Live" => "Running", "Runtime" => "Runtimes", "Output" => "Logs", "All" => "Applications", _ => name };
+        Heading.Text = Appearance.T(name switch { "Live" => "Running", "Runtime" => "Runtimes", "Output" => "Logs", "All" => "Applications", _ => name });
         Tools.Visibility = ViewTools.Visibility = Projects.Visibility = InCenter ? Visibility.Collapsed : Visibility.Visible;
         if (QuickServicesBorder != null) QuickServicesBorder.Visibility = !InCenter && QuickServices.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         RuntimePanel.Visibility = InCenter ? Visibility.Visible : Visibility.Collapsed;
@@ -130,7 +140,7 @@ partial class Desktop : Window
     void ShowLogs(bool visible)
     {
         ConsolePanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        LogButton.Content = visible ? "Hide logs" : "Show logs";
+        LogButton.Content = Appearance.T(visible ? "Hide logs" : "Show logs");
         Logs.Height = page == "Output" ? 175 : 108;
     }
     void ResizeCards(object sender, SizeChangedEventArgs args)
@@ -151,17 +161,17 @@ partial class Desktop : Window
     }
     void SelectProject(object s, SelectionChangedEventArgs e) => Update();
     void Filter(object s, TextChangedEventArgs e) => Refresh();
-    void Safe(Action act) { try { act(); } catch (Exception e) { MessageBox.Show(this, e.Message, "Stark Dev"); } }
+    void Safe(Action act) { try { act(); } catch (Exception e) { Notice.Error(this, e.Message); } }
     string? Pick() { var d = new Microsoft.Win32.OpenFolderDialog(); return d.ShowDialog(this) == true ? d.FolderName : null; }
     void Add(object s, RoutedEventArgs e) => Safe(() => { if (Pick() is string f) Configure(Project.Read(f)); });
     void Scan(object s, RoutedEventArgs e) => Safe(() =>
     {
         if (Pick() is not string f) return;
         var folders = Directory.EnumerateDirectories(f).Prepend(f).Where(Project.Supported).ToList();
-        if (folders.Count == 0) MessageBox.Show("No manifests in this folder or its immediate children.");
+        if (folders.Count == 0) Notice.Show("No manifests in this folder or its immediate children.");
         foreach (var x in folders)
         {
-            var choice = MessageBox.Show(this, "Review " + x + "?", "Scan", MessageBoxButton.YesNoCancel);
+            var choice = Notice.Show(this, "Review " + x + "?", "Scan", MessageBoxButton.YesNoCancel);
             if (choice == MessageBoxResult.Cancel) break;
             if (choice == MessageBoxResult.Yes) Configure(Project.Read(x));
         }
@@ -178,7 +188,52 @@ partial class Desktop : Window
         panel.Children.Add(new TextBlock { Text = p.Folder, Foreground = ColorOf("#655B53"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
         var name = Field("Project name", old?.Name ?? p.Name);
         var domain = Field("Local domain (.test)", old?.Domain ?? p.Domain);
+        var aliases = Field("Additional .test domains (comma separated)", string.Join(", ", (old ?? p).Aliases));
+        p.ProtectedEnvironment = new((old ?? p).ProtectedEnvironment);
+        Label("Environment variables • encrypted for this Windows account");
+        var keys = new ComboBox { IsEditable = true, ItemsSource = p.ProtectedEnvironment.Keys.ToList() };
+        var secret = new PasswordBox { Padding = new Thickness(5) };
+        panel.Children.Add(keys); panel.Children.Add(secret);
+        var variables = new WrapPanel();
+        panel.Children.Add(variables);
+        foreach (var operation in new[] { "Set variable", "Remove variable" })
+        {
+            var button = new Button { Content = operation, Margin = new Thickness(0, 4, 6, 4) };
+            variables.Children.Add(button);
+            button.Click += (_, _) => Safe(() =>
+            {
+                var key = ProjectSecrets.Validate(keys.Text);
+                if (operation == "Set variable")
+                {
+                    if (secret.Password.Length == 0) throw new IOException("Enter a value.");
+                    p.ProtectedEnvironment[key] = ProjectSecrets.Seal(secret.Password);
+                }
+                else p.ProtectedEnvironment.Remove(key);
+                keys.ItemsSource = p.ProtectedEnvironment.Keys.ToList(); keys.Text = ""; secret.Clear();
+            });
+        }
         var category = Field("Category (optional)", old?.Category ?? "");
+        if ((old ?? p).Runtime == "PHP")
+        {
+            var limits = new Expander { Header = "PHP limits • this project only", Margin = new Thickness(0, 10, 0, 0) };
+            var content = new StackPanel(); limits.Content = content; panel.Children.Add(limits);
+            void Limit(string title, int? current, Action<int?> assign, int minimum)
+            {
+                content.Children.Add(new TextBlock { Text = title });
+                var input = new TextBox { Text = current?.ToString() ?? "" };
+                content.Children.Add(input);
+                assign(current);
+                input.TextChanged += (_, _) =>
+                {
+                    bool valid = int.TryParse(input.Text, out var v) && v >= minimum && v <= 1000000 && !(minimum == -1 && v == 0);
+                    assign(valid ? v : null);
+                    input.BorderBrush = input.Text == "" || valid ? System.Windows.Media.Brushes.Gray : System.Windows.Media.Brushes.Firebrick;
+                };
+            }
+            Limit("Memory MB (-1 unlimited)", old?.MemoryMb, v => p.MemoryMb = v, -1);
+            Limit("Upload MB", old?.UploadMb, v => p.UploadMb = v, 1);
+            Limit("Execution seconds (0 unlimited)", old?.ExecutionSeconds, v => p.ExecutionSeconds = v, 0);
+        }
         var portBox = Field("Preferred port (0 = Auto)", (old?.Port ?? p.Port).ToString());
 
         Label("Project type / stack");
@@ -193,6 +248,7 @@ partial class Desktop : Window
             ("Go", "Go"),
             ("Rust", "Rust")
         };
+        stackOptions.AddRange(Drivers.Current.Adapters.Where(x => x.Value.Run != "").Select(x => ($"{x.Key} ({x.Value.Provider})", x.Key)));
         var currentFramework = old?.Framework ?? p.Framework;
         var stackBox = new ComboBox { ItemsSource = stackOptions.Select(x => x.Label).ToList(), Padding = new Thickness(6) };
         int stackIdx = stackOptions.FindIndex(x => x.Framework.Equals(currentFramework, StringComparison.OrdinalIgnoreCase));
@@ -226,11 +282,11 @@ partial class Desktop : Window
         void SyncStackUi(bool initial = false)
         {
             var fw = stackOptions[Math.Max(0, stackBox.SelectedIndex)].Framework;
-            bool isNative = fw is "PHP" or "Laravel" or "Static" or "Django" or "Go" or "Rust";
+            bool isNative = Drivers.For(fw) != null || fw is "PHP" or "Laravel" or "Static" or "Django" or "Go" or "Rust";
             var vis = isNative ? Visibility.Collapsed : Visibility.Visible;
             managerLabel.Visibility = manager.Visibility = scriptLabel.Visibility = script.Visibility = vis;
 
-            string rtName = fw switch { "Laravel" => "PHP", "Django" => "Python", "Static" => "Static", _ => isNative ? fw : "Node.js" };
+            string rtName = Drivers.For(fw)?.Provider ?? fw switch { "Laravel" => "PHP", "Django" => "Python", "Static" => "Static", _ => isNative ? fw : "Node.js" };
             runtimeLabel.Text = fw == "Static" ? "Web server executable (Nginx, Apache or Caddy)" : isNative ? $"{rtName} version / executable" : "Node.js version / directory (blank uses PATH)";
             noteLabel.Text = isNative ? "Start runs trusted code using the selected runtime. PHP serves public/ (or project root). Go and Rust bind to HOST and PORT." : "Start executes the chosen package script and its hooks. Use trusted folders.";
 
@@ -269,7 +325,7 @@ partial class Desktop : Window
         browseBtn.Click += (_, _) =>
         {
             var fw = stackOptions[Math.Max(0, stackBox.SelectedIndex)].Framework;
-            bool isNative = fw is "PHP" or "Laravel" or "Static" or "Django" or "Go" or "Rust";
+            bool isNative = Drivers.For(fw) != null || fw is "PHP" or "Laravel" or "Static" or "Django" or "Go" or "Rust";
             if (isNative)
             {
                 var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Executable|*.exe" };
@@ -294,6 +350,7 @@ partial class Desktop : Window
             p.Framework = fw;
             p.Name = name.Text.Trim();
             p.Domain = domain.Text.Trim().ToLowerInvariant();
+            p.Aliases = aliases.Text.ToLowerInvariant().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             p.Category = category.Text.Trim();
             p.Port = parsedPort;
             p.InGroup = old?.InGroup ?? false;
@@ -316,7 +373,7 @@ partial class Desktop : Window
                 p.RuntimePath = "";
             }
             p.Check();
-            if (p.Name == "" || catalog.Items.Any(x => x != old && (x.Domain == p.Domain || x.Folder.Equals(p.Folder, StringComparison.OrdinalIgnoreCase)))) throw new Exception("Enter a unique domain and folder, and a non-empty name.");
+            if (p.Name == "" || catalog.Items.Any(x => x != old && (x.Domains.Intersect(p.Domains).Any() || x.Folder.Equals(p.Folder, StringComparison.OrdinalIgnoreCase)))) throw new Exception("Enter a unique domain and folder, and a non-empty name.");
             var before = catalog.Items.ToList();
             if (old != null) catalog.Items.Remove(old);
             catalog.Items.Add(p);
@@ -335,7 +392,7 @@ partial class Desktop : Window
     void ConfirmLaunch(IEnumerable<Project> items, bool group) => Safe(() =>
     {
         var targets = items.Where(p => p.State is "Stopped" or "Failed" or "Exited").ToList();
-        if (targets.Count == 0) { MessageBox.Show(this, "All projects are already active."); return; }
+        if (targets.Count == 0) { Notice.Show(this, "All projects are already active."); return; }
         var picker = new LaunchPicker(this, targets, group);
         if (picker.ShowDialog() != true) return;
         foreach (var (p, plan) in picker.Selected)
@@ -359,7 +416,7 @@ partial class Desktop : Window
         await Task.Yield();
         canClose = (await Task.WhenAll(catalog.Items.Select(Stop))).All(ok => ok);
         if (canClose) { mail.Dispose(); await proxy.Close(); Close(); }
-        else { closing = false; IsEnabled = true; timer.Start(); MessageBox.Show(this, "Stop failed. Check project logs and retry."); }
+        else { closing = false; IsEnabled = true; timer.Start(); Notice.Show(this, "Stop failed. Check project logs and retry."); }
     }
     async Task<bool> Stop(Project p)
     {
@@ -380,7 +437,7 @@ partial class Desktop : Window
     async void Remove(object s, RoutedEventArgs e)
     {
         if (Selected is not { } p) return;
-        if (MessageBox.Show(this, "Stop and unregister " + p.Name + "? Files will be kept.", "Remove", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        if (Notice.Show(this, "Stop and unregister " + p.Name + "? Files will be kept.", "Remove", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         if (!await Stop(p)) return;
         Safe(() =>
         {

@@ -10,3 +10,17 @@ Objective.md
 *.key
 *.log
 *.wixpdb
+
+node_modules/
+.venv/
+target/
+*.pem
+*.p12
+*.dump
+*.sqlite*
+*.db
+*.bak
+*.secrets.json
+*.publishsettings
+*.wixobj
+*.wixout

@@ -1,0 +1,16 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Package Name="Stark Control" Manufacturer="Stark Control" Version="0.8.0" UpgradeCode="8911A61D-72F5-4519-94A1-F77F22B315D8" Scope="perUser">
+<MajorUpgrade DowngradeErrorMessage="A newer version is installed."/>
+<Icon Id="Stark.ico" SourceFile="src\Brand\Stark.ico"/><Property Id="ARPPRODUCTICON" Value="Stark.ico"/>
+<MediaTemplate EmbedCab="yes"/>
+<StandardDirectory Id="LocalAppDataFolder">
+<Directory Id="INSTALLDIR" Name="Stark Control">
+<Component Id="DesktopApp" Guid="CBBFF618-767F-4FF0-8687-1AF9E1EFEC90">
+<File Id="Executable" Source="dist\app\StarkControl.exe"/>
+<Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Stark Control" Target="[#Executable]" WorkingDirectory="INSTALLDIR"/>
+<RemoveFolder Id="Cleanup" On="uninstall"/>
+<RegistryValue Root="HKCU" Key="Software\StarkControl" Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
+</Component></Directory></StandardDirectory>
+<StandardDirectory Id="ProgramMenuFolder"/>
+<Feature Id="App"><ComponentRef Id="DesktopApp"/></Feature>
+</Package></Wix>

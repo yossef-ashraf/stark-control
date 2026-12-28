@@ -1,12 +1,12 @@
 <Window x:Class="Stark.Desktop" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Stark Dev" Icon="Brand/Stark.ico" Width="1180" Height="790" MinWidth="980" MinHeight="680"
-        FontFamily="Segoe UI" FontSize="13" Background="{StaticResource BgCanvas}" Foreground="{StaticResource TextPrimary}"
+        Title="Stark Control" Icon="Brand/Stark.ico" Width="1180" Height="790" MinWidth="980" MinHeight="680"
+        FontFamily="Segoe UI" FontSize="13" Background="{DynamicResource BgCanvas}" Foreground="{DynamicResource TextPrimary}"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
 <Window.Resources>
 <Style x:Key="SideSection" TargetType="TextBlock">
  <Setter Property="FontSize" Value="10.5"/>
  <Setter Property="FontWeight" Value="Bold"/>
- <Setter Property="Foreground" Value="#8E837A"/>
+ <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
  <Setter Property="Margin" Value="11,14,0,5"/>
 </Style>
 <Style x:Key="Tile" TargetType="ListBoxItem">
@@ -14,18 +14,18 @@
  <Setter Property="Margin" Value="0,0,12,12"/>
  <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
- <Border Name="Card" CornerRadius="10" Padding="3" BorderThickness="1" Background="#FFFFFF" BorderBrush="#E6DFD6" SnapsToDevicePixels="True"><ContentPresenter/></Border>
+ <Border Name="Card" CornerRadius="10" Padding="3" BorderThickness="1" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" SnapsToDevicePixels="True"><ContentPresenter/></Border>
  <ControlTemplate.Triggers>
- <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="#C4B9AD"/></Trigger>
- <Trigger Property="IsSelected" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="#A4573F"/><Setter TargetName="Card" Property="Background" Value="#FFF9F5"/></Trigger>
+ <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource BorderStrong}"/></Trigger>
+ <Trigger Property="IsSelected" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="#A4573F"/><Setter TargetName="Card" Property="Background" Value="{DynamicResource BgSelected}"/></Trigger>
  </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
 </Style>
 <Style x:Key="State" TargetType="TextBlock">
- <Setter Property="Foreground" Value="#796F67"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="11.5"/>
+ <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="11.5"/>
  <Style.Triggers>
- <DataTrigger Binding="{Binding State}" Value="Running"><Setter Property="Foreground" Value="#1F6E4A"/></DataTrigger>
- <DataTrigger Binding="{Binding State}" Value="Failed"><Setter Property="Foreground" Value="#B13932"/></DataTrigger>
- <DataTrigger Binding="{Binding State}" Value="Stop failed"><Setter Property="Foreground" Value="#B13932"/></DataTrigger>
+ <DataTrigger Binding="{Binding State}" Value="Running"><Setter Property="Foreground" Value="#259966"/></DataTrigger>
+ <DataTrigger Binding="{Binding State}" Value="Failed"><Setter Property="Foreground" Value="#D65A52"/></DataTrigger>
+ <DataTrigger Binding="{Binding State}" Value="Stop failed"><Setter Property="Foreground" Value="#D65A52"/></DataTrigger>
  </Style.Triggers>
 </Style>
 <ItemsPanelTemplate x:Key="Cards"><WrapPanel ItemWidth="{Binding Tag,RelativeSource={RelativeSource AncestorType=ListBox}}"/></ItemsPanelTemplate>
@@ -36,7 +36,7 @@
    <Border CornerRadius="9" Background="{Binding Tint}" Width="38" Height="38" HorizontalAlignment="Left">
     <TextBlock Text="{Binding Initial}" FontSize="14" Foreground="{Binding Ink}" FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
    </Border>
-   <Border Background="#F7F3EE" CornerRadius="10" Padding="8,3" HorizontalAlignment="Right" VerticalAlignment="Center">
+   <Border Background="{DynamicResource BgSurfaceSubtle}" CornerRadius="10" Padding="8,3" HorizontalAlignment="Right" VerticalAlignment="Center">
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
      <Ellipse Width="6.5" Height="6.5" Margin="0,0,5,0" Fill="{Binding Foreground,ElementName=StateLabel}"/>
      <TextBlock x:Name="StateLabel" Text="{Binding State}" Style="{StaticResource State}"/>
@@ -44,49 +44,60 @@
    </Border>
   </Grid>
   <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" Margin="0,11,0,2" FontSize="14.5" FontWeight="SemiBold"/>
-  <TextBlock Text="{Binding BrowserAddress}" ToolTip="{Binding BrowserAddress}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="#9A5038"/>
-  <Border BorderBrush="#F0EAE2" BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,11,0,0">
-   <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding Address}" FontFamily="Consolas" FontSize="12" Foreground="#6F655C"/><TextBlock Text="{Binding Platform}" Foreground="#6F655C" FontSize="12"/></DockPanel>
+  <TextBlock Text="{Binding BrowserAddress}" ToolTip="{Binding BrowserAddress}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AccentTextBrush}"/>
+  <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,11,0,0">
+   <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding Address}" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource TextSecondary}"/><TextBlock Text="{Binding Platform}" Foreground="{DynamicResource TextSecondary}" FontSize="12"/></DockPanel>
   </Border>
  </StackPanel>
 </DataTemplate>
 <DataTemplate x:Key="ListProject">
  <Grid Margin="10,7"><Grid.ColumnDefinitions><ColumnDefinition Width="48"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="64"/><ColumnDefinition Width="92"/></Grid.ColumnDefinitions>
   <Border Background="{Binding Tint}" CornerRadius="8" Width="36" Height="36" HorizontalAlignment="Left"><TextBlock Text="{Binding Initial}" FontFamily="Segoe UI" FontSize="14" FontWeight="Bold" Foreground="{Binding Ink}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-  <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Detail}" Foreground="#70655C" FontSize="12" Margin="0,2,0,0"/></StackPanel>
-  <TextBlock Grid.Column="2" Text="{Binding BrowserAddress}" ToolTip="{Binding BrowserAddress}" VerticalAlignment="Center" Foreground="#9A5038" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
-  <TextBlock Grid.Column="3" Text="{Binding Address}" FontFamily="Consolas" FontSize="12" Foreground="#6F655C" VerticalAlignment="Center"/>
+  <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Detail}" Foreground="{DynamicResource TextSecondary}" FontSize="12" Margin="0,2,0,0"/></StackPanel>
+  <TextBlock Grid.Column="2" Text="{Binding BrowserAddress}" ToolTip="{Binding BrowserAddress}" VerticalAlignment="Center" Foreground="{DynamicResource AccentTextBrush}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+  <TextBlock Grid.Column="3" Text="{Binding Address}" FontFamily="Consolas" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
   <TextBlock Grid.Column="4" Text="{Binding State}" Style="{StaticResource State}" VerticalAlignment="Center"/>
  </Grid>
 </DataTemplate>
 </Window.Resources>
 
 <Grid>
-<Grid.ColumnDefinitions><ColumnDefinition Width="212"/><ColumnDefinition/></Grid.ColumnDefinitions>
+<Grid.ColumnDefinitions><ColumnDefinition Width="222"/><ColumnDefinition/></Grid.ColumnDefinitions>
 
 <!-- ═══ Sidebar ═══ -->
-<Border BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,1,0" Background="{StaticResource BgSidebar}" Padding="12,18,12,14">
+<Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,1,0" Background="{DynamicResource BgSidebar}" Padding="12,18,12,14">
  <DockPanel>
-  <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,2,0,18">
+  <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,2,0,16">
    <Image Source="Brand/mark.png" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality"/>
    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-    <TextBlock Text="Stark Dev" FontSize="16.5" FontWeight="Bold" LineHeight="18"/>
-    <TextBlock Text="v0.7.0" Foreground="#857B72" FontSize="11"/>
+    <TextBlock Text="Stark Control" FontSize="16.5" FontWeight="Bold" LineHeight="18"/>
+    <TextBlock Text="v0.8.0" Foreground="{DynamicResource TextMuted}" FontSize="11"/>
    </StackPanel>
   </StackPanel>
 
-  <Border DockPanel.Dock="Bottom" BorderBrush="#E3DBD1" BorderThickness="0,1,0,0" Padding="4,10,4,0" Margin="0,10,0,0">
-   <Button Style="{StaticResource Nav}" Click="Scan" Padding="8,7">
-    <StackPanel Orientation="Horizontal">
-     <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8B7;" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="13"/>
-     <TextBlock Text="Scan folder" FontSize="12.5"/>
-    </StackPanel>
-   </Button>
+  <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="4,10,4,0" Margin="0,10,0,0">
+   <StackPanel>
+    <Button Style="{StaticResource Nav}" Click="OpenAppearance" Padding="8,7">
+     <StackPanel Orientation="Horizontal">
+      <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE790;" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="13"/>
+      <TextBlock Text="Appearance" FontSize="12.5"/>
+     </StackPanel>
+    </Button>
+    <Button Style="{StaticResource Nav}" Click="Scan" Padding="8,7">
+     <StackPanel Orientation="Horizontal">
+      <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8B7;" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="13"/>
+      <TextBlock Text="Scan folder" FontSize="12.5"/>
+     </StackPanel>
+    </Button>
+   </StackPanel>
   </Border>
 
   <ScrollViewer VerticalScrollBarVisibility="Auto">
    <StackPanel Name="Navigation">
     <TextBlock Text="WORKSPACE" Style="{StaticResource SideSection}" Margin="11,0,0,5"/>
+    <Button Style="{StaticResource Nav}" Click="Overview"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE9D2;" VerticalAlignment="Center" Margin="0,0,11,0" FontSize="13"/><TextBlock Text="Dashboard" FontWeight="Medium"/></StackPanel></Button>
+    <Button Style="{StaticResource Nav}" Name="CreateProject" Click="DriverTools"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE710;" VerticalAlignment="Center" Margin="0,0,11,0" FontSize="13"/><TextBlock Text="Create project" FontWeight="Medium"/></StackPanel></Button>
+    <Button Style="{StaticResource Nav}" Click="Containers"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE977;" VerticalAlignment="Center" Margin="0,0,11,0" FontSize="13"/><TextBlock Text="Services &amp; containers" FontWeight="Medium"/></StackPanel></Button>
     <Button x:Name="AllNav" Style="{StaticResource Nav}" Tag="All" Click="Navigate"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" VerticalAlignment="Center" Margin="0,0,11,0" FontSize="13"/><TextBlock Text="Applications" FontWeight="Medium"/></StackPanel></Button>
     <Button x:Name="RunNav" Style="{StaticResource Nav}" Tag="Live" Click="Navigate"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE768;" VerticalAlignment="Center" Margin="0,0,11,0" FontSize="13"/><TextBlock Text="Running" FontWeight="Medium"/></StackPanel></Button>
     <Button x:Name="LogsNav" Style="{StaticResource Nav}" Tag="Output" Click="Navigate"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE756;" VerticalAlignment="Center" Margin="0,0,11,0" FontSize="13"/><TextBlock Text="Logs" FontWeight="Medium"/></StackPanel></Button>
@@ -112,12 +123,13 @@
 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 
 <DockPanel x:Name="Tools" Margin="0,0,6,0">
+ <Button DockPanel.Dock="Right" Click="DriverTools" Content="Drivers" Padding="12,7" Margin="6,0"/>
  <Button DockPanel.Dock="Right" Click="Add" Content="＋  Add project" Padding="14,7" Margin="0"/>
- <Border HorizontalAlignment="Left" CornerRadius="8" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" Background="#FFFFFF" Width="300" Height="34" Padding="11,0">
+ <Border HorizontalAlignment="Left" CornerRadius="8" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" Background="{DynamicResource BgCard}" Width="300" Height="34" Padding="11,0">
   <DockPanel>
-   <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" Foreground="#857B72" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
+   <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource TextMuted}" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,8,0"/>
    <Grid>
-    <TextBlock Name="Hint" Text="Search projects…" Foreground="#948980" FontSize="12.5" VerticalAlignment="Center" IsHitTestVisible="False"/>
+    <TextBlock Name="Hint" Text="Search projects…" Foreground="{DynamicResource TextMuted}" FontSize="12.5" VerticalAlignment="Center" IsHitTestVisible="False"/>
     <TextBox x:Name="Search" TextChanged="Filter" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" FontSize="12.5" AutomationProperties.Name="Search projects"/>
    </Grid>
   </DockPanel>
@@ -126,7 +138,7 @@
 
 <Grid Grid.Row="1" Margin="0,0,6,14">
  <StackPanel>
-  <Border BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="0,16,0,13">
+  <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="0,16,0,13">
    <DockPanel>
     <StackPanel x:Name="ViewTools" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
      <Button Content="Start projects…" Click="StartAll" Style="{StaticResource Primary}" Padding="14,7"/>
@@ -136,7 +148,7 @@
     </StackPanel>
     <StackPanel>
      <TextBlock Name="Heading" Text="Applications" FontSize="22" FontWeight="Bold"/>
-     <TextBlock Name="Summary" Foreground="{StaticResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0"/>
+     <TextBlock Name="Summary" Foreground="{DynamicResource TextSecondary}" FontSize="12.5" Margin="0,3,0,0"/>
     </StackPanel>
    </DockPanel>
   </Border>
@@ -151,15 +163,15 @@
 
 <Grid Grid.Row="2">
  <ListBox x:Name="Projects" Tag="270" SizeChanged="ResizeCards" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource Tile}" ItemTemplate="{StaticResource GridProject}" ItemsPanel="{StaticResource Cards}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" SelectionChanged="SelectProject"/>
- <TextBlock x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" FontSize="13.5"/>
+ <TextBlock x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" FontSize="13.5"/>
  <DockPanel x:Name="RuntimePanel" Visibility="Collapsed">
   <DockPanel DockPanel.Dock="Top" Margin="0,0,6,12">
    <Button DockPanel.Dock="Right" Content="Refresh" Click="ReloadCenter" Padding="13,7" Margin="0"/>
-   <Border CornerRadius="8" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" Background="#FFFFFF" Height="34" Margin="0,0,8,0" Padding="11,0">
+   <Border CornerRadius="8" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" Background="{DynamicResource BgCard}" Height="34" Margin="0,0,8,0" Padding="11,0">
     <DockPanel>
-     <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="#857B72" FontSize="12.5"/>
+     <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextMuted}" FontSize="12.5"/>
      <Grid>
-      <TextBlock Text="Filter by name, path, or port…" Name="CenterHint" Foreground="#948980" FontSize="12.5" VerticalAlignment="Center" IsHitTestVisible="False"/>
+      <TextBlock Text="Filter by name, path, or port…" Name="CenterHint" Foreground="{DynamicResource TextMuted}" FontSize="12.5" VerticalAlignment="Center" IsHitTestVisible="False"/>
       <TextBox Background="Transparent" BorderThickness="0" Name="CenterSearch" AutomationProperties.Name="Filter results" VerticalContentAlignment="Center" FontSize="12.5" TextChanged="FilterCenter"/>
      </Grid>
     </DockPanel>
@@ -172,7 +184,7 @@
 </Grid>
 
 <!-- ═══ Selected Project Inspector ═══ -->
-<Border Grid.Row="3" Name="Inspector" CornerRadius="10" Background="#FFFFFF" Padding="16,12" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" Margin="0,8,6,0">
+<Border Grid.Row="3" Name="Inspector" CornerRadius="10" Background="{DynamicResource BgCard}" Padding="16,12" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" Margin="0,8,6,0">
  <StackPanel>
   <DockPanel>
    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Name="Actions" VerticalAlignment="Center">
@@ -183,13 +195,13 @@
    </StackPanel>
    <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
     <TextBlock Name="Chosen" FontWeight="SemiBold" FontSize="14.5" TextTrimming="CharacterEllipsis"/>
-    <TextBlock Name="Link" Foreground="#9A5038" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
-    <TextBlock x:Name="PathLabel" TextTrimming="CharacterEllipsis" FontSize="11.5" FontFamily="Consolas" Foreground="#857B72" Margin="0,3,0,0"/>
+    <TextBlock Name="Link" Foreground="{DynamicResource AccentTextBrush}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+    <TextBlock x:Name="PathLabel" TextTrimming="CharacterEllipsis" FontSize="11.5" FontFamily="Consolas" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0"/>
    </StackPanel>
   </DockPanel>
-  <Border BorderBrush="#F1EBE3" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,8,0,0">
+  <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,8,0,0">
    <DockPanel>
-    <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Content="Remove" Foreground="#B13932" Click="Remove" Margin="0"/>
+    <Button DockPanel.Dock="Right" Style="{StaticResource Ghost}" Content="Remove" Foreground="#D65A52" Click="Remove" Margin="0"/>
     <WrapPanel>
      <Button Style="{StaticResource Ghost}" Content="Folder" Click="Folder"/>
      <Button Style="{StaticResource Ghost}" Content="Files" Click="ProjectFiles"/>
@@ -202,11 +214,11 @@
     </WrapPanel>
    </DockPanel>
   </Border>
-  <Border Name="ConsolePanel" Visibility="Collapsed" Background="#1A1816" CornerRadius="8" Padding="12" Margin="0,10,0,0">
-   <TextBox x:Name="Logs" FontFamily="Consolas" FontSize="12.5" Height="115" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="Transparent" Foreground="#F2EDE6" BorderThickness="0"/>
+  <Border Name="ConsolePanel" Visibility="Collapsed" Background="#12161E" CornerRadius="8" Padding="12" Margin="0,10,0,0">
+   <TextBox x:Name="Logs" FontFamily="Consolas" FontSize="12.5" Height="115" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="Transparent" Foreground="#E8EEF6" BorderThickness="0"/>
   </Border>
  </StackPanel>
 </Border>
 
-<TextBlock Grid.Row="4" x:Name="Status" Margin="2,10,0,0" Foreground="#857B72" FontSize="11.5"/>
+<TextBlock Grid.Row="4" x:Name="Status" Margin="2,10,0,0" Foreground="{DynamicResource TextMuted}" FontSize="11.5"/>
 </Grid></Grid></Window>

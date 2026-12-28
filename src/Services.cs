@@ -75,7 +75,7 @@ internal record Service(Project Package, string Script, string Label)
           return listen.apply(this,args);
         };
         """;
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarkDev", "runtime");
+        var dir = Path.Combine(Inventory.Home, "runtime");
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, "loopback-v1.cjs");
         if (!File.Exists(file) || File.ReadAllText(file) != source) File.WriteAllText(file, source);
@@ -85,7 +85,7 @@ internal record Service(Project Package, string Script, string Label)
     {
         var env = info.Environment;
         env["PORT"] = Port.ToString(); env["HOST"] = "127.0.0.1";
-        if (IsApi)
+        if (IsApi || Package.Framework is "express" or "fastify")
         {
             env["STARK_LISTEN_PORT"] = Port.ToString();
             env.TryGetValue("NODE_OPTIONS", out var options);

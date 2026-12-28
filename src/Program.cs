@@ -11,13 +11,13 @@ class Program
         if (args.SequenceEqual(new[] { "--preview" }) || args.SequenceEqual(new[] { "--check-ui" }))
         {
             var preview = LoadTheme(new Application());
-            var window = new Desktop(new Catalog(Path.Combine(Path.GetTempPath(), "StarkPreview-" + Guid.NewGuid() + ".json"))) { Title = "Stark Dev Preview" };
+            var window = new Desktop(new Catalog(Path.Combine(Path.GetTempPath(), "StarkPreview-" + Guid.NewGuid() + ".json"))) { Title = "Stark Control Preview" };
             if (args[0] == "--check-ui") window.ContentRendered += window.VerifyPanels;
             return preview.Run(window);
         }
         if (args.Length == 3 && args[0] == "--check") return Check(args[1], args[2]).GetAwaiter().GetResult();
 #endif
-        using var mutex = new Mutex(true, @"Local\StarkDev.Desktop.01", out var first);
+        using var mutex = new Mutex(true, @"Local\StarkControl.Desktop.01", out var first);
         if (!first) { Activation.Request(); return 0; }
         try
         {
@@ -29,11 +29,12 @@ class Program
             try { return app.Run(desktop); }
             finally { listener.Unregister(null); }
         }
-        catch (Exception e) { MessageBox.Show(e.Message, "Stark Dev"); return 1; }
+        catch (Exception e) { Notice.Show(e.Message, "Stark Control"); return 1; }
     }
     static Application LoadTheme(Application app)
     {
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Theme.xaml", UriKind.Absolute) });
+        Appearance.Initialize(app);
         return app;
     }
 #if DEBUG
@@ -58,7 +59,7 @@ class Program
                 bool rejected = false;
                 try { a.Check(); } catch { rejected = true; }
                 if (!rejected) throw new Exception("Validation");
-                a.Domain = "first.test";
+                a.Domain = "first.test"; a.Aliases = ["api.first.test"];
             }
             finally { File.Delete(snapshot); }
             await proxy.Start(18891);
@@ -78,7 +79,9 @@ class Program
                 using var response = await http.SendAsync(msg);
                 return (int)response.StatusCode + " " + await response.Content.ReadAsStringAsync();
             }
+            if (await Fetch("api.first.test") != "200 Stark fixture " + a.Port) throw new Exception("Alias routing");
             foreach (var p in new[] { a, b }) if (await Fetch(p.Domain) != "200 Stark fixture " + p.Port) throw new Exception("Routing");
+            if (await Fetch("api.first.localhost") != "200 Stark fixture " + a.Port) throw new Exception("Local alias routing");
             foreach (var p in new[] { a, b }) if (await Fetch(p.LocalAlias) != "200 Stark fixture " + p.Port) throw new Exception("Alias");
             if (!(await Fetch("unknown.test")).StartsWith("404")) throw new Exception("unknown host");
             var pending = a.Run!.StopAsync();

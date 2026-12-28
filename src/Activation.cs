@@ -5,7 +5,7 @@ namespace Stark;
 
 static class Activation
 {
-    const string Signal = @"Local\StarkDev.Show.01";
+    const string Signal = @"Local\StarkControl.Show.01";
     delegate bool Visitor(IntPtr hwnd, IntPtr state);
     [DllImport("user32.dll")] static extern bool EnumWindows(Visitor visitor, IntPtr state);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
@@ -27,13 +27,13 @@ static class Activation
             {
                 var title = new StringBuilder(64);
                 GetWindowText(window, title, title.Capacity);
-                if (title.ToString() != "Stark Dev") return true;
+                if (title.ToString() != "Stark Control") return true;
                 GetWindowThreadProcessId(window, out uint pid);
                 if (pid == Environment.ProcessId) return true;
                 try
                 {
                     using var process = Process.GetProcessById((int)pid);
-                    if (!process.ProcessName.Equals("StarkDev", StringComparison.OrdinalIgnoreCase)) return true;
+                    if (!process.ProcessName.Equals("StarkControl", StringComparison.OrdinalIgnoreCase)) return true;
                     AllowSetForegroundWindow(pid);
                     target = window;
                     return false;
@@ -54,6 +54,6 @@ static class Activation
             }
             Thread.Sleep(100);
         }
-        System.Windows.MessageBox.Show("Stark Dev is still starting or closing. Try again in a few seconds.");
+        Notice.Show("Stark Control is still starting or closing. Try again in a few seconds.");
     }
 }

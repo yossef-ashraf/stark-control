@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="src/Brand/mark.png" alt="Stark Dev Logo" width="84" />
+  <img src="src/Brand/mark.png" alt="Stark Control Logo" width="84" />
 </p>
 
-<h1 align="center">Stark Dev</h1>
+<h1 align="center">Stark Control</h1>
 
 <p align="center">
   <strong>A Windows workspace for running local sites, managing PHP/Node/multi-stack runtimes, controlling PostgreSQL/MySQL/Redis, trusted local HTTPS, and capturing development mail.</strong><br/>
@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-A4573F?style=flat-square" alt="Windows x64" />
   <img src="https://img.shields.io/badge/Framework-.NET%208%20WPF-413933?style=flat-square" alt=".NET 8 WPF" />
   <img src="https://img.shields.io/badge/Proxy-YARP%202.3-9F523B?style=flat-square" alt="YARP Reverse Proxy" />
-  <img src="https://img.shields.io/badge/Version-0.7.0%20Preview-23704F?style=flat-square" alt="Version 0.7.0" />
+  <img src="https://img.shields.io/badge/Version-0.8.0%20Preview-23704F?style=flat-square" alt="Version 0.8.0" />
 </p>
 
 ---
@@ -24,7 +24,9 @@ Start several trusted projects together, choose any project stack & runtime vers
 
 See the [setup and recovery guide](docs/environment.md) and [verification matrix](docs/verification.md) for tested combinations and limits.
 
-## Screenshots (v0.7.0)
+[Windows 0.8.0 verification, driver examples and limitations (Arabic)](docs/stark-control-ar.md)
+
+## Historical screenshots (v0.7.0)
 
 ### Applications (Grid View & Quick Services Bar)
 ![Applications Grid](docs/screenshots/applications-grid.png)
@@ -45,14 +47,14 @@ See the [setup and recovery guide](docs/environment.md) and [verification matrix
 
 ## Run multiple projects
 
-1. Start any databases your apps depend on. For example, the tested Astro setup uses PostgreSQL on loopback port 5423. Stark Dev leaves external databases and servers running.
+1. Start any databases your apps depend on. For example, the tested Astro setup uses PostgreSQL on loopback port 5423. Stark Control leaves external databases and servers running.
 2. Choose **Start projects…**, tick the projects you trust and review each command. Search by name, framework or domain. **Select visible** adds matching eligible projects to your selection. Clearing the search keeps selected projects. Hover over a row for the working folders. Missing framework tools and detected Next.js locks are shown in the picker.
 3. Click **Start N projects**. The app saves your selection for the next launch. Watch **Running** for readiness. **Open** uses the displayed local domain and **Direct** opens the internal port.
-4. **Stop** ends the selected project's child processes, including both services in a recognized console. **Stop all** ends all managed projects. Minimize to keep them running. Launch Stark Dev again to restore the same window from the tray.
+4. **Stop** ends the selected project's child processes, including both services in a recognized console. **Stop all** ends all managed projects. Minimize to keep them running. Launch Stark Control again to restore the same window from the tray.
 
 The picker recognizes paired console-web/console-server and apps/frontend/apps/backend layouts with matching package scripts. Each gets independent Web and API ports. NestJS services prefer PORT in .env.local or .env and fall back to the 4000–4999 range. Other services normally use 3000–3999. A project must own every expected loopback listener before it is shown as running. Readiness does not guarantee database health or authentication.
 
-Stark Dev sets process-local variables for paired services and loads a small Node module from %LOCALAPPDATA%\StarkDev\runtime for NestJS to bind the assigned listener to loopback. No project dependency is installed automatically. If a Next.js dev server is already running elsewhere, stop it there before launching the same project in Stark Dev. Only run trusted projects, because scripts and their hooks have your Windows permissions.
+Stark Control sets process-local variables for paired services and loads a small Node module from %LOCALAPPDATA%\StarkControl\runtime for NestJS to bind the assigned listener to loopback. No project dependency is installed automatically. If a Next.js dev server is already running elsewhere, stop it there before launching the same project in Stark Control. Only run trusted projects, because scripts and their hooks have your Windows permissions.
 
 ## Features
 
@@ -61,7 +63,7 @@ Stark Dev sets process-local variables for paired services and loads a small Nod
 - **Smart Port Allocation:** Automatically selects available service ports while skipping ports already bound by external processes.
 - **Built-in Reverse Proxy (YARP):** Routes local `.test` and `.localhost` hostnames with WebSocket / HMR support. Uses port `80` when available and falls back automatically to `18890` or `18892` without interfering with existing local servers.
 - **Quick Actions:** Open the routed local domain in your default browser (`Open`), open the internal loopback port (`Direct`), or jump straight to the project folder, VS Code, or Command Prompt.
-- **System Tray & Safe Shutdown:** Minimizing hides Stark Dev to the Windows system tray; closing the app cleanly stops all managed dev servers.
+- **System Tray & Safe Shutdown:** Minimizing hides Stark Control to the Windows system tray; closing the app cleanly stops all managed dev servers.
 
 ---
 
@@ -83,15 +85,15 @@ Requires **.NET 8 SDK** on Windows x64.
 
 ```powershell
 # Format & build debug
-dotnet format src/StarkDev.csproj whitespace --no-restore
+dotnet format src/StarkControl.csproj whitespace --no-restore
 dotnet build src
 
 # Run integration test suite (requires npm, free ports 18891 and 18443 and available development ports)
-$p = Start-Process src/bin/Debug/net8.0-windows/StarkDev.exe -ArgumentList '--check tests tests/result.txt' -Wait -PassThru
+$p = Start-Process src/bin/Debug/net8.0-windows/StarkControl.exe -ArgumentList '--check tests tests/result.txt' -Wait -PassThru
 Get-Content tests/result.txt
 
 # Debug-only WPF navigation and filter checks
-Start-Process src/bin/Debug/net8.0-windows/StarkDev.exe -ArgumentList '--check-ui' -Wait
+Start-Process src/bin/Debug/net8.0-windows/StarkControl.exe -ArgumentList '--check-ui' -Wait
 Get-Content src/bin/Debug/net8.0-windows/check-ui.txt
 
 # Publish self-contained EXE
@@ -99,7 +101,7 @@ dotnet publish src -c Release -r win-x64 --self-contained true -p:PublishSingleF
 
 # Build MSI installer (requires WiX Toolset v5)
 dotnet tool install wix --tool-path .tools --version 5.0.2
-.tools/wix.exe build installer/Stark.wxs -arch x64 -o dist/StarkDev.msi
+.tools/wix.exe build installer/StarkControl.wxs -arch x64 -o dist/StarkControl.msi
 ```
 
 ---

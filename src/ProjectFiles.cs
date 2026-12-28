@@ -12,7 +12,7 @@ static class TextConfig
 {
     public static void Validate(string root, string path)
     {
-        if (!Inventory.Inside(path, root) || !Regex.IsMatch(Path.GetFileName(path), @"\A[\w.-]+\.(json|ini|toml|txt|yaml|yml|conf|md|xml|php|ts|tsx|js|jsx|mjs|cjs|css|scss|html|htm|sql|sh|ps1|bat|cmd|htaccess|editorconfig|gitignore|example|sample)\z", RegexOptions.IgnoreCase)) throw new IOException("Choose a supported project text file.");
+        if (!Inventory.Inside(path, root) || !Regex.IsMatch(Path.GetFileName(path), @"\A(?:Gemfile|[\w.-]+\.(rb|py|go|rs|java|cs|csproj|json|ini|toml|txt|yaml|yml|conf|md|xml|php|ts|tsx|js|jsx|mjs|cjs|css|scss|html|htm|sql|sh|ps1|bat|cmd|htaccess|editorconfig|gitignore|example|sample))\z", RegexOptions.IgnoreCase)) throw new IOException("Choose a supported project text file.");
         for (string? p = path; p != null && !p.Equals(root, StringComparison.OrdinalIgnoreCase); p = Path.GetDirectoryName(p))
             if (File.GetAttributes(p).HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Editing through links is disabled.");
         var info = new FileInfo(path);
@@ -87,7 +87,7 @@ partial class Desktop
             edit.Children.Add(box);
             bool changed = false;
             box.TextChanged += (_, _) => { changed = true; dialog.Title = row.Name + " *"; };
-            dialog.Closing += (_, args) => { if (changed && MessageBox.Show(dialog, "Discard edits?", row.Name, MessageBoxButton.YesNo) != MessageBoxResult.Yes) args.Cancel = true; };
+            dialog.Closing += (_, args) => { if (changed && Notice.Show(dialog, "Discard edits?", row.Name, MessageBoxButton.YesNo) != MessageBoxResult.Yes) args.Cancel = true; };
             var search = new TextBox { Width = 180, Padding = new Thickness(5), Margin = new Thickness(0, 0, 8, 0) }; actions.Children.Add(search);
             void Tool(string title, Action action)
             {
@@ -104,9 +104,9 @@ partial class Desktop
             {
                 if (!changed) return;
                 var next = (before.StartsWith('\uFEFF') ? "\uFEFF" : "") + box.Text.ReplaceLineEndings(before.Contains("\r\n") ? "\r\n" : "\n");
-                if (MessageBox.Show(dialog, "Back up and replace " + path + "?", row.Name, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                if (Notice.Show(dialog, "Back up and replace " + path + "?", row.Name, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
                 var backup = TextConfig.Save(root, path, before, next);
-                changed = false; dialog.Close(); ShowFolder(current); MessageBox.Show(win, "Saved. Original at " + backup);
+                changed = false; dialog.Close(); ShowFolder(current); Notice.Show(win, "Saved. Original at " + backup);
             });
             dialog.ShowDialog();
         }

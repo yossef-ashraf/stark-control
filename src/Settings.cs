@@ -3,6 +3,9 @@ namespace Stark;
 
 sealed class AppSettings
 {
+    public int PhpBasePort { get; set; }
+    public string Theme { get; set; } = "System";
+    public string Language { get; set; } = "en";
     static string FilePath => Path.Combine(Inventory.Home, "settings.json");
     public Dictionary<string, string> DefaultRuntimes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -26,7 +29,7 @@ sealed class AppSettings
     }
 
     public string GetDefault(string runtimeName) =>
-        DefaultRuntimes.TryGetValue(runtimeName, out var path) && File.Exists(path) ? path : "";
+        DefaultRuntimes.TryGetValue(runtimeName, out var path) && File.Exists(path) ? path : PortableTools.Current?.Find(runtimeName) ?? "";
 
     public void SetDefault(string runtimeName, string path)
     {

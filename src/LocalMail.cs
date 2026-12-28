@@ -60,7 +60,7 @@ sealed class LocalMail : IDisposable
     public async Task Test()
     {
         if (!Ready) throw new IOException("No verified local SMTP listener.");
-        var subject = "Stark Dev · " + Guid.NewGuid().ToString("N")[..8];
+        var subject = "Stark Control · " + Guid.NewGuid().ToString("N")[..8];
         using var client = new SmtpClient("127.0.0.1", Smtp);
         await client.SendMailAsync("stark@local.test", "preview@local.test", subject, "Local development delivery check.");
         for (int i = 0; i < 15; i++)

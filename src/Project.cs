@@ -17,12 +17,26 @@ public sealed class Project
     public string Manager { get; set; } = "npm";
     public string Script { get; set; } = "dev";
     public string Domain { get; set; } = "";
+    public string[] Aliases { get; set; } = [];
+    [JsonIgnore] public IEnumerable<string> Domains => Aliases.Prepend(Domain);
+    [JsonIgnore] public IEnumerable<string> Hostnames => Domains.SelectMany(d => new[] { d, d[..^5] + ".localhost" });
+    public static bool ValidDomain(string domain) => domain.Length <= 253 && Regex.IsMatch(domain, @"\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+test\z");
+    [JsonIgnore] public bool ValidDomains => Domains.All(ValidDomain) && Domains.Distinct().Count() == Aliases.Length + 1;
+    public Dictionary<string, string> ProtectedEnvironment { get; set; } = new();
     public string Category { get; set; } = "";
     public string RuntimePath { get; set; } = "";
-    [JsonIgnore] public bool Native => Framework is "PHP" or "Laravel" or "Static" or "Django" or "Go" or "Rust";
-    [JsonIgnore] public string Runtime => Framework switch { "Static" => Path.GetFileName(RuntimePath).ToLowerInvariant() switch { "caddy.exe" => "Caddy", "httpd.exe" => "Apache", _ => "Nginx" }, "Laravel" => "PHP", "Django" => "Python", _ => Native ? Framework : "Node.js" };
-    [JsonIgnore] public string Binary => Runtime switch { "Caddy" => "caddy.exe", "Apache" => "httpd.exe", "Nginx" => "nginx.exe", "PHP" => "php.exe", "Python" => "python.exe", "Rust" => "cargo.exe", "Go" => "go.exe", _ => "node.exe" };
-    public string NativeArgs(int port) => Runtime switch
+    [JsonIgnore] internal Adapter? Driver => Drivers.For(Framework);
+    [JsonIgnore] public bool Native => Driver != null || Framework is "PHP" or "Laravel" or "Static" or "Django" or "Go" or "Rust";
+    [JsonIgnore] public string Runtime => Driver?.Provider ?? Framework switch { "Static" => Path.GetFileName(RuntimePath).ToLowerInvariant() switch { "caddy.exe" => "Caddy", "httpd.exe" => "Apache", _ => "Nginx" }, "Laravel" => "PHP", "Django" => "Python", _ => Native ? Framework : "Node.js" };
+    [JsonIgnore] public string Binary => Driver != null ? Drivers.Current.Providers[Runtime].Exe : Runtime switch { "Caddy" => "caddy.exe", "Apache" => "httpd.exe", "Nginx" => "nginx.exe", "PHP" => "php.exe", "Python" => "python.exe", "Rust" => "cargo.exe", "Go" => "go.exe", _ => "node.exe" };
+    public int? MemoryMb { get; set; }
+    public int? UploadMb { get; set; }
+    public int? ExecutionSeconds { get; set; }
+    string PhpOptions => (MemoryMb is int m ? $"-d memory_limit={m}" + (m == -1 ? " " : "M ") : "") +
+        (UploadMb is int u ? $"-d upload_max_filesize={u}M -d post_max_size={u + 1}M " : "") +
+        (ExecutionSeconds is int t ? $"-d max_execution_time={t} " : "");
+    public string NativeArgs(int port) => (Runtime == "PHP" ? PhpOptions : "") + Arguments(port);
+    string Arguments(int port) => Driver != null ? Drivers.Expand(Driver.Run, port, Domain) : Runtime switch
     {
         "Nginx" => "-c stark.conf",
         "Caddy" => "run --config stark.conf --adapter caddyfile",
@@ -57,7 +71,7 @@ public sealed class Project
     [JsonIgnore] public string Address => Port == 0 ? "Auto" : $":{Port}";
     [JsonIgnore] public string Command => Native ? Binary + " " + NativeArgs(Port).Replace("127.0.0.1:0", "127.0.0.1:<auto>") : $"{Manager} run {Script}";
     [JsonIgnore] public string Detail => (Category == "" ? "" : Category + "   /   ") + Platform + "   /   " + Command;
-    [JsonIgnore] public string Platform => Framework switch { "next" => "Next.js", "vite" => "Vite", "@nestjs/core" => "NestJS", _ => Framework };
+    [JsonIgnore] public string Platform => Framework switch { "next" => "Next.js", "vite" => "Vite", "@nestjs/core" => "NestJS", "react" => "React", "nuxt" => "Nuxt", _ => Framework };
     [JsonIgnore]
     public string Initial
     {
@@ -70,21 +84,24 @@ public sealed class Project
     }
     [JsonIgnore] public string Tint => Framework switch { "next" => "#282421", "vite" => "#F7DFD1", "@nestjs/core" => "#F7E5E0", "PHP" or "Laravel" => "#E6E4F5", "Go" => "#DCF0F5", "Rust" => "#F5E4DC", "Django" => "#E0EFE6", _ => "#E4EDDF" };
     [JsonIgnore] public string Ink => Framework switch { "next" => "#FAF7F2", "vite" => "#9F523B", "@nestjs/core" => "#9F3E37", "PHP" or "Laravel" => "#4A438A", "Go" => "#1B6B82", "Rust" => "#9A4226", "Django" => "#1F6B48", _ => "#406143" };
-    public static bool Supported(string folder) => new[] { "package.json", "index.html", "index.php", "public/index.php", "manage.py", "go.mod", "Cargo.toml" }.Any(f => File.Exists(Path.Combine(folder, f)));
+    public static bool Supported(string folder) => Drivers.Detect(folder) != "" || new[] { "package.json", "index.html", "index.php", "public/index.php", "manage.py", "go.mod", "Cargo.toml" }.Any(f => File.Exists(Path.Combine(folder, f)));
     public static Project Read(string folder)
     {
         var file = Path.Combine(folder, "package.json");
         var settings = AppSettings.Load();
         bool Exists(string f) => File.Exists(Path.Combine(folder, f));
-        string kind = Exists("public/index.php") || Exists("index.php") ? (Exists("artisan") ? "Laravel" : "PHP") : Exists("manage.py") ? "Django" : Exists("go.mod") ? "Go" : Exists("Cargo.toml") ? "Rust" : !Exists("package.json") && Exists("index.html") ? "Static" : "";
+        var detected = Drivers.Detect(folder);
+        string kind = detected != "" ? detected : Exists("public/index.php") || Exists("index.php") ? (Exists("artisan") ? "Laravel" : "PHP") : Exists("manage.py") ? "Django" : Exists("go.mod") ? "Go" : Exists("Cargo.toml") ? "Rust" : !Exists("package.json") && Exists("index.html") ? "Static" : "";
         if (kind != "")
         {
             var name = new DirectoryInfo(folder).Name;
             var site = new Project { Folder = Path.GetFullPath(folder), Name = name, Domain = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-') + ".test", Framework = kind, Manager = kind, Scripts = ["serve"], Script = "serve" };
+            if (site.Driver is { } adapter) { site.Port = adapter.Port; site.Domain = adapter.Domain.Replace("{name}", site.Domain[..^5]); }
             var preferred = settings.GetDefault(site.Runtime);
-            site.RuntimePath = kind == "Django" && Exists(".venv/Scripts/python.exe") ? Path.Combine(folder, ".venv", "Scripts", "python.exe")
+            if (site.Runtime == "PHP" && site.Port == 0) site.Port = settings.PhpBasePort;
+            site.RuntimePath = site.Runtime == "Python" && Exists(".venv/Scripts/python.exe") ? Path.Combine(folder, ".venv", "Scripts", "python.exe")
                 : preferred != "" ? preferred
-                : Inventory.Scan().FirstOrDefault(t => site.Framework == "Static" ? t.Name is "Nginx" or "Caddy" or "Apache" : t.Name == site.Runtime)?.Path ?? "";
+                : Inventory.Scan().FirstOrDefault(t => site.Framework == "Static" ? t.Name is "Nginx" or "Caddy" or "Apache" : t.Name == site.Runtime)?.Path ?? Runner.Find(site.Binary) ?? "";
             if (Exists("package.json"))
             {
                 using var doc = JsonDocument.Parse(File.ReadAllBytes(file));
@@ -104,10 +121,17 @@ public sealed class Project
         if (root.TryGetProperty("scripts", out var pkgScripts)) p.Scripts = pkgScripts.EnumerateObject().Select(x => x.Name).Where(ValidScript).ToArray();
         p.Script = new[] { "dev", "start:dev", "dev:frontend", "serve", "start" }.FirstOrDefault(p.Scripts.Contains) ?? "";
         bool Uses(string dep) => new[] { "dependencies", "devDependencies" }.Any(key => root.TryGetProperty(key, out var deps) && deps.TryGetProperty(dep, out _));
-        p.Framework = new[] { "next", "nuxt", "astro", "@sveltejs/kit", "@angular/core", "@nestjs/core", "@remix-run/dev", "vite", "express", "fastify", "hono", "koa", "react", "vue", "svelte" }.FirstOrDefault(Uses) ?? "Node.js";
+        p.Framework = new[] { "next", "nuxt", "@adonisjs/core", "astro", "@sveltejs/kit", "@angular/core", "@nestjs/core", "@remix-run/dev", "vite", "express", "fastify", "hono", "koa", "react", "vue", "svelte" }.FirstOrDefault(Uses) ?? "Node.js";
+        if (p.Framework == "vite") p.Framework = new[] { "react", "vue", "svelte" }.FirstOrDefault(Uses) ?? "vite";
         var defaultNode = settings.GetDefault("Node.js");
         if (defaultNode != "") p.NodeFolder = Path.GetDirectoryName(defaultNode) ?? "";
         return p;
+    }
+    internal bool UsesVite(string script)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Folder, "package.json")));
+        return doc.RootElement.GetProperty("scripts").TryGetProperty(script, out var value) &&
+            Regex.IsMatch(value.GetString() ?? "", @"^\s*vite(?:\s|$)");
     }
     public static bool IsServerScript(string name) => name is "dev" or "start" or "serve" or "start:dev" or "dev:frontend" or "dev:web" or "dev:server" or "dev:backend" or "dev:platform" or "preview";
     public void RepairLegacyChoice()
@@ -123,7 +147,7 @@ public sealed class Project
     static bool ValidScript(string s) => Regex.IsMatch(s, @"\A[a-zA-Z0-9_][a-zA-Z0-9_:.-]*\z");
     public void Check()
     {
-        if (!Regex.IsMatch(Domain, @"\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.test\z")) throw new Exception("Use a unique name like sample.test");
+        if (!ValidDomains) throw new Exception("Use a unique name like sample.test");
         if (Port != 0 && Port is < 1024 or > 65535) throw new Exception("Port must be 0 (Auto) or between 1024 and 65535.");
         if (Native)
         {

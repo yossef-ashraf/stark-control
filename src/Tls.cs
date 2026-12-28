@@ -7,8 +7,9 @@ namespace Stark;
 static class LocalCa
 {
     public static string CaDir => Path.Combine(Inventory.Home, "ca");
-    public static string CaPfx => Path.Combine(CaDir, "stark-dev-ca.pfx");
-    public static string CaCer => Path.Combine(CaDir, "stark-dev-ca.cer");
+    static string CaName => File.Exists(Path.Combine(CaDir, "stark-dev-ca.cer")) ? "stark-dev-ca" : "stark-control-ca";
+    public static string CaPfx => Path.Combine(CaDir, CaName + ".pfx");
+    public static string CaCer => Path.Combine(CaDir, CaName + ".cer");
 
     public static bool IsTrusted()
     {
@@ -23,15 +24,22 @@ static class LocalCa
         catch { return false; }
     }
 
+    static string? InstalledThumbprint()
+    {
+        if (!File.Exists(CaCer)) return null;
+        using var old = new X509Certificate2(CaCer);
+        return old.Thumbprint;
+    }
     public static void Install()
     {
         Directory.CreateDirectory(CaDir);
         using var key = RSA.Create(2048);
-        var req = new CertificateRequest("CN=Stark Dev Local CA, O=Stark Dev", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var req = new CertificateRequest("CN=Stark Control Local CA, O=Stark Control", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         req.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
         req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign | X509KeyUsageFlags.DigitalSignature, true));
         req.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(req.PublicKey, false));
         using var ca = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(5));
+        string? oldThumbprint = InstalledThumbprint();
         var pfx = ca.Export(X509ContentType.Pfx);
         try { File.WriteAllBytes(CaPfx, pfx); } finally { CryptographicOperations.ZeroMemory(pfx); }
         var cer = ca.Export(X509ContentType.Cert);
@@ -39,18 +47,19 @@ static class LocalCa
         using var pub = new X509Certificate2(cer);
         using var store = new X509Store(StoreName.Root, StoreLocation.CurrentUser);
         store.Open(OpenFlags.ReadWrite);
-        foreach (var old in store.Certificates.Find(X509FindType.FindBySubjectName, "Stark Dev Local CA", false))
-            store.Remove(old);
+        if (oldThumbprint != null) foreach (var old in store.Certificates.Find(X509FindType.FindByThumbprint, oldThumbprint, false))
+                store.Remove(old);
         store.Add(pub);
     }
 
     public static void Remove()
     {
+        string? oldThumbprint = InstalledThumbprint();
         using (var store = new X509Store(StoreName.Root, StoreLocation.CurrentUser))
         {
             store.Open(OpenFlags.ReadWrite);
-            foreach (var old in store.Certificates.Find(X509FindType.FindBySubjectName, "Stark Dev Local CA", false))
-                store.Remove(old);
+            if (oldThumbprint != null) foreach (var old in store.Certificates.Find(X509FindType.FindByThumbprint, oldThumbprint, false))
+                    store.Remove(old);
         }
         if (Directory.Exists(CaDir)) Directory.Delete(CaDir, true);
     }
@@ -58,7 +67,7 @@ static class LocalCa
     public static X509Certificate2 CreateLeaf(HashSet<string> names, out bool trusted)
     {
         using var key = RSA.Create(2048);
-        var req = new CertificateRequest("CN=Stark Dev Local", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var req = new CertificateRequest("CN=Stark Control Local", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var san = new SubjectAlternativeNameBuilder();
         foreach (var name in names) san.AddDnsName(name);
         req.CertificateExtensions.Add(san.Build());
@@ -92,12 +101,12 @@ static class LocalCa
 
     public static async Task SyncHosts(IEnumerable<Project> sites)
     {
-        var domains = sites.Select(p => p.Domain).Where(d => Regex.IsMatch(d, @"\A[a-z0-9][a-z0-9-]{0,62}\.test\z")).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList();
+        var domains = sites.SelectMany(p => p.Domains).Where(Project.ValidDomain).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToList();
         if (domains.Count == 0) throw new IOException("No valid .test domains registered.");
         Inventory.Backup();
         var existing = File.Exists(Inventory.Hosts) ? File.ReadAllLines(Inventory.Hosts) : [];
-        var kept = existing.Where(line => !line.TrimEnd().EndsWith("# Stark Dev", StringComparison.OrdinalIgnoreCase)).ToList();
-        foreach (var d in domains) kept.Add($"127.0.0.1 {d} # Stark Dev");
+        var kept = existing.Where(line => !line.TrimEnd().EndsWith("# Stark Control", StringComparison.OrdinalIgnoreCase) && !line.TrimEnd().EndsWith("# Stark Dev", StringComparison.OrdinalIgnoreCase)).ToList();
+        foreach (var d in domains) kept.Add($"127.0.0.1 {d} # Stark Control");
         var temp = Path.Combine(Path.GetTempPath(), "stark-hosts-" + Guid.NewGuid().ToString("N") + ".txt");
         await File.WriteAllLinesAsync(temp, kept);
         try
@@ -108,7 +117,7 @@ static class LocalCa
                 return;
             }
             catch (UnauthorizedAccessException) { }
-            var ps = new ProcessStartInfo("powershell.exe", $"-NoProfile -Command \"Copy-Item -LiteralPath '{temp.Replace("'", "''")}' -Destination '{Inventory.Hosts.Replace("'", "''")}' -Force\"")
+            var ps = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), $"-NoProfile -Command \"Copy-Item -LiteralPath '{temp.Replace("'", "''")}' -Destination '{Inventory.Hosts.Replace("'", "''")}' -Force\"")
             {
                 UseShellExecute = true,
                 Verb = "runas",
@@ -131,8 +140,8 @@ sealed partial class Proxy
     public async Task EnableTls(int port, IEnumerable<Project> sites)
     {
         if (secure != null) throw new InvalidOperationException("HTTPS already enabled.");
-        var names = sites.SelectMany(p => new[] { p.Domain, p.LocalAlias }).Distinct().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (names.Count == 0 || names.Any(n => !Regex.IsMatch(n, @"\A[a-z0-9][a-z0-9-]{0,62}\.(test|localhost)\z"))) throw new IOException("Register valid local sites first.");
+        var names = sites.Where(p => p.ValidDomains).SelectMany(p => p.Hostnames).Distinct().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (names.Count == 0 || names.Any(n => n.Length > 253)) throw new IOException("Register valid local sites first.");
         var cert = LocalCa.CreateLeaf(names, out var trusted);
         try
         {

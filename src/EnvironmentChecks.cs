@@ -7,12 +7,26 @@ static class EnvironmentChecks
 {
     public static async Task<string> Run(Proxy proxy, Project a, string path, Func<Project, Task> wait, Func<string, Task<string>> fetch)
     {
-        var report = "TLS / config backup + validation";
+        if (Environment.GetEnvironmentVariable("STARK_CHECK_DOCKER") == "1") await TestDocker();
+        var sample = Guid.NewGuid().ToString("N");
+        var secured = ProjectSecrets.Seal(sample);
+        if (secured.Contains(sample) || ProjectSecrets.Open(secured) != sample) throw new IOException("Environment protection failed");
+        var report = (Environment.GetEnvironmentVariable("STARK_CHECK_DOCKER") == "1" ? "Docker Redis / " : "") + "TLS / DPAPI / custom drivers / config backup + validation";
         var root = Path.Combine(Path.GetTempPath(), "Stark settings " + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var config = Path.Combine(root, "test.json");
         try
         {
+            File.WriteAllText(config, """
+            {"Providers":{"Sample":{"Exe":"sample.exe","Actions":{"Version":"sample -v"}}},
+             "Adapters":{"Sample web":{"Provider":"Sample","File":"test.json","Contains":"","Run":"serve {port}","Create":"sample new {name}","Actions":{},"Files":{},"Env":{},"Port":8123,"Domain":"api.{name}.test"}}}
+            """);
+            var registry = Drivers.Load(config);
+            if (registry.Error != null || !registry.Adapters["Sample web"].Matches(root) ||
+                !registry.Adapters.ContainsKey("Laravel Go")) throw new IOException("Custom driver");
+            File.WriteAllText(config, "{");
+            if (Drivers.Load(config).Error == null) throw new IOException("Accepted malformed drivers");
+            try { Drivers.Child(root, "../outside"); throw new Exception("Unsafe child path"); } catch (IOException) { }
             File.WriteAllText(config, "{}");
             try { TextConfig.Save(root, config, "{}", "{"); throw new IOException("Invalid JSON saved"); } catch (System.Text.Json.JsonException) { }
             var backup = TextConfig.Save(root, config, "{}", "[1]");
@@ -37,6 +51,7 @@ static class EnvironmentChecks
         handler.SslOptions.RemoteCertificateValidationCallback = (_, cert, _, errors) => errors == SslPolicyErrors.RemoteCertificateChainErrors && cert?.GetCertHashString() == proxy.Certificate!.GetCertHashString();
         using var http = new HttpClient(handler);
         if (await http.GetStringAsync("https://first.test:18443/") != "Stark fixture " + a.Port) throw new IOException("TLS route");
+        if (await http.GetStringAsync("https://api.first.test:18443/") != "Stark fixture " + a.Port) throw new IOException("TLS alias");
         try { await http.GetAsync("https://other.test:18443/"); throw new IOException("Unknown SNI accepted"); } catch (HttpRequestException) { }
         await proxy.DisableTls();
         if (File.Exists(LocalMail.Binary))
@@ -85,6 +100,27 @@ static class EnvironmentChecks
             report += " / isolated PostgreSQL start + select + dump + restore + restart + stop";
         }
         return report;
+    }
+    static async Task TestDocker()
+    {
+        var name = "stark-probe-" + Guid.NewGuid().ToString("N");
+        var id = await ContainerEngine.Invoke(["run", "--pull", "never", "--name", name, "--label", "stark.control=managed", "-p", "127.0.0.1::6379", "-d", "redis:7-alpine"]);
+        try
+        {
+            if (await ContainerEngine.Owned(name) != id) throw new IOException("Container ownership");
+            foreach (var operation in new[] { "restart", "stop", "start" }) await ContainerEngine.Invoke([operation, id]);
+            var endpoint = await ContainerEngine.Invoke(["port", id, "6379/tcp"]);
+            if (!endpoint.StartsWith("127.0.0.1:")) throw new IOException("Container binding");
+            using var client = new TcpClient();
+            await client.ConnectAsync("127.0.0.1", int.Parse(endpoint.Split(':')[1]));
+            await client.GetStream().WriteAsync("PING\r\n"u8.ToArray());
+            using var reader = new StreamReader(client.GetStream());
+            if (await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)) != "+PONG") throw new IOException("Redis unavailable");
+        }
+        finally
+        {
+            if (Regex.IsMatch(id, @"\A[a-f0-9]{64}\z")) await ContainerEngine.Invoke(["rm", "-f", "-v", id]);
+        }
     }
     static async Task CheckCluster(Database engine)
     {

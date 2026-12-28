@@ -1,0 +1,51 @@
+{
+  "PostgreSQL": {"Image":"postgres:17","Port":5432,"Data":"/var/lib/postgresql/data","Password":"POSTGRES_PASSWORD"},
+  "MySQL": {"Image":"mysql:8.4","Port":3306,"Data":"/var/lib/mysql","Password":"MYSQL_ROOT_PASSWORD"},
+  "MariaDB": {"Image":"mariadb:11","Port":3306,"Data":"/var/lib/mysql","Password":"MARIADB_ROOT_PASSWORD"},
+  "Caddy": {"Image":"caddy:2-alpine","Port":80,"Data":"/data"},
+  "Apache": {"Image":"httpd:2.4-alpine","Port":80,"Data":"/usr/local/apache2/htdocs"},
+  "Adminer": {"Image":"adminer:5","Port":8080,"Data":"/var/lib/adminer"},
+  "NATS": {"Image":"nats:2-alpine","Port":4222,"Data":"/data"},
+  "Memcached": {"Image":"memcached:1-alpine","Port":11211,"Data":"/data"},
+  "Mailpit": {"Image":"axllent/mailpit:latest","Port":8025,"Data":"/data"},
+  "Redis": {
+    "Image": "redis:7-alpine",
+    "Port": 6379,
+    "Data": "/data"
+  },
+  "Valkey": {
+    "Image": "valkey/valkey:8",
+    "Port": 6379,
+    "Data": "/data"
+  },
+  "MongoDB": {
+    "Image": "mongo:8",
+    "Port": 27017,
+    "Data": "/data/db"
+  },
+  "Nginx": {
+    "Image": "nginx:stable-alpine",
+    "Port": 80,
+    "Data": "/usr/share/nginx/html"
+  },
+  "Meilisearch": {
+    "Image": "getmeili/meilisearch:v1.15",
+    "Port": 7700,
+    "Data": "/meili_data"
+  },
+  "Grafana": {
+    "Image": "grafana/grafana:12.0.2",
+    "Port": 3000,
+    "Data": "/var/lib/grafana"
+  },
+  "Prometheus": {
+    "Image": "prom/prometheus:v3.4.1",
+    "Port": 9090,
+    "Data": "/prometheus"
+  },
+  "RabbitMQ": {
+    "Image": "rabbitmq:4",
+    "Port": 5672,
+    "Data": "/var/lib/rabbitmq"
+  }
+}

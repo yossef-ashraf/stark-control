@@ -1,0 +1,674 @@
+{
+  "Providers": {
+    "Go": {
+      "Exe": "go.exe",
+      "Actions": {
+        "Version": "go version",
+        "Install": "winget install GoLang.Go",
+        "Dependencies": "go mod tidy",
+        "Build": "go build .",
+        "Test": "go test ./...",
+        "Upgrade": "winget upgrade GoLang.Go",
+        "Git status": "git status --short --branch",
+        "Environment": "go env GOROOT GOPATH GOMOD GOPROXY"
+      }
+    },
+    "Rust": {
+      "Exe": "cargo.exe",
+      "Actions": {
+        "Version": "rustc -V && cargo -V",
+        "Install": "winget install Rustlang.Rustup",
+        "Dependencies": "cargo fetch",
+        "Build": "cargo build",
+        "Test": "cargo test",
+        "Upgrade": "winget upgrade Rustlang.Rustup",
+        "Git status": "git status --short --branch",
+        "Toolchain": "rustup show && rustc -vV && cargo --version",
+        "Linker check": "cargo build"
+      }
+    },
+    "Python": {
+      "Exe": "python.exe",
+      "Actions": {
+        "Version": "python -V",
+        "Install": "winget install Python.Python.3.13",
+        "Dependencies": "python -m pip install -r requirements.txt",
+        "Build": "python -m compileall -q app.py",
+        "Test": "python -m unittest",
+        "Upgrade": "winget upgrade Python.Python.3.13",
+        "Git status": "git status --short --branch",
+        "Virtual environment": "python -m venv .venv",
+        "Check pip": "python -m pip --version",
+        "uv": "uv --version",
+        "Poetry": "poetry --version"
+      }
+    },
+    "Ruby": {
+      "Exe": "ruby.exe",
+      "Actions": {
+        "Version": "ruby -v && gem -v && bundle -v",
+        "Install": "winget install RubyInstallerTeam.RubyWithDevKit.3.4",
+        "Dependencies": "bundle install",
+        "Build": "bundle check",
+        "Test": "bundle exec rake test",
+        "Versions": "winget search RubyInstallerTeam.RubyWithDevKit",
+        "Upgrade": "winget upgrade RubyInstallerTeam.RubyWithDevKit.3.4",
+        "DevKit": "ridk version && ridk exec gcc --version && ridk exec make --version",
+        "Install DevKit": "ridk install",
+        "Bundler": "gem install bundler",
+        "Gemfile": "notepad.exe Gemfile",
+        "Update gems": "bundle update",
+        "Install Rails": "gem install rails",
+        "Install Hanami": "gem install hanami",
+        "Install Ruby 3.3": "winget install RubyInstallerTeam.RubyWithDevKit.3.3",
+        "Install Ruby 4.0": "winget install RubyInstallerTeam.RubyWithDevKit.4.0",
+        "Update Ruby 3.3": "winget upgrade RubyInstallerTeam.RubyWithDevKit.3.3",
+        "Update Ruby 4.0": "winget upgrade RubyInstallerTeam.RubyWithDevKit.4.0",
+        "Check project Ruby": "bundle platform --ruby",
+        "RubyGems": "gem env",
+        "Git status": "git status --short --branch"
+      }
+    },
+    "PHP": {
+      "Exe": "php.exe",
+      "Actions": {
+        "Version": "php -v",
+        "Install": "winget search PHP.PHP",
+        "Dependencies": "composer install",
+        "Build": "composer dump-autoload",
+        "Test": "vendor\\bin\\phpunit",
+        "Git status": "git status --short --branch",
+        "PHP configuration": "php --ini",
+        "Extensions": "php -m",
+        "Xdebug": "php --ri xdebug"
+      }
+    },
+    "Node.js": {
+      "Exe": "node.exe",
+      "Actions": {
+        "Version": "node -v",
+        "Install": "winget install OpenJS.NodeJS.LTS",
+        "Dependencies": "npm install",
+        "Build": "npm run build",
+        "Test": "npm test",
+        "Upgrade": "winget upgrade OpenJS.NodeJS.LTS",
+        "Git status": "git status --short --branch"
+      }
+    },
+    ".NET": {
+      "Exe": "dotnet.exe",
+      "Actions": {
+        "Version": "dotnet --info",
+        "Install": "winget install Microsoft.DotNet.SDK.8",
+        "Upgrade": "winget upgrade Microsoft.DotNet.SDK.8",
+        "Dependencies": "dotnet restore",
+        "Build": "dotnet build",
+        "Test": "dotnet test",
+        "Git status": "git status --short --branch"
+      }
+    },
+    "Java": {
+      "Exe": "java.exe",
+      "Actions": {
+        "Version": "java -version",
+        "Install": "winget install Microsoft.OpenJDK.21",
+        "Upgrade": "winget upgrade Microsoft.OpenJDK.21",
+        "Dependencies": "mvnw.cmd dependency:resolve",
+        "Build": "mvnw.cmd package",
+        "Test": "mvnw.cmd test",
+        "Git status": "git status --short --branch"
+      }
+    },
+    "Bun": {
+      "Exe": "bun.exe",
+      "Actions": {
+        "Version": "bun --version",
+        "Install": "winget install Oven-sh.Bun",
+        "Upgrade": "winget upgrade Oven-sh.Bun",
+        "Dependencies": "bun install",
+        "Build": "bun run build",
+        "Test": "bun test",
+        "Git status": "git status --short --branch"
+      }
+    },
+    "Deno": {
+      "Exe": "deno.exe",
+      "Actions": {
+        "Version": "deno --version",
+        "Install": "winget install DenoLand.Deno",
+        "Upgrade": "winget upgrade DenoLand.Deno",
+        "Dependencies": "deno install",
+        "Build": "deno check main.ts",
+        "Test": "deno test",
+        "Git status": "git status --short --branch"
+      }
+    }
+  },
+  "Adapters": {
+    "Laravel Go": {
+      "Provider": "Go",
+      "File": "go.mod",
+      "Contains": "go.laravel.com",
+      "Run": "run . serve --host 127.0.0.1 --port {port}",
+      "Create": "laravel new {name} --go",
+      "Actions": {
+        "Migrate": "go run . migrate",
+        "Assets": "npm install && npm run build",
+        "Watch (standalone)": "npm run dev:server",
+        "Dependencies": "go mod download",
+        "Check server": "go run . help serve"
+      },
+      "Files": {},
+      "Env": {}
+    },
+    "Laravel Rust": {
+      "Provider": "Rust",
+      "File": "Cargo.toml",
+      "Contains": "laravel-rust",
+      "Run": "run -- serve --host=127.0.0.1 --port={port}",
+      "Create": "laravel new {name} --rust",
+      "Actions": {
+        "Migrate": "cargo run -- migrate",
+        "Assets": "npm install && npm run build",
+        "Watch (standalone)": "npm run dev:server",
+        "Install toolchain": "rustup update stable",
+        "Check server": "cargo run -- help serve"
+      },
+      "Files": {},
+      "Env": {}
+    },
+    "Gin": {
+      "Provider": "Go",
+      "File": "go.mod",
+      "Contains": "github.com/gin-gonic/gin",
+      "Run": "run .",
+      "Create": "go mod tidy && go fmt .",
+      "Actions": {},
+      "Files": {
+        "go.mod": "module example.local/{name}\n\ngo 1.23\n\nrequire github.com/gin-gonic/gin v1.10.1\n",
+        "main.go": "package main\nimport (\"os\"; \"github.com/gin-gonic/gin\")\nfunc main(){ addr:=\"127.0.0.1:\"+os.Getenv(\"PORT\"); r:=gin.Default(); r.GET(\"/\",func(c *gin.Context){c.String(200,\"Gin\")}); panic(r.Run(addr)) }\n"
+      },
+      "Env": {}
+    },
+    "Fiber": {
+      "Provider": "Go",
+      "File": "go.mod",
+      "Contains": "github.com/gofiber/fiber",
+      "Run": "run .",
+      "Create": "go mod tidy && go fmt .",
+      "Actions": {},
+      "Files": {
+        "go.mod": "module example.local/{name}\n\ngo 1.23\n\nrequire github.com/gofiber/fiber/v2 v2.52.9\n",
+        "main.go": "package main\nimport (\"os\"; \"github.com/gofiber/fiber/v2\")\nfunc main(){ addr:=\"127.0.0.1:\"+os.Getenv(\"PORT\"); r:=fiber.New(); r.Get(\"/\",func(c *fiber.Ctx)error{return c.SendString(\"Fiber\")}); panic(r.Listen(addr)) }\n"
+      },
+      "Env": {}
+    },
+    "Echo": {
+      "Provider": "Go",
+      "File": "go.mod",
+      "Contains": "github.com/labstack/echo",
+      "Run": "run .",
+      "Create": "go mod tidy && go fmt .",
+      "Actions": {},
+      "Files": {
+        "go.mod": "module example.local/{name}\n\ngo 1.23\n\nrequire github.com/labstack/echo/v4 v4.13.4\n",
+        "main.go": "package main\nimport (\"os\"; \"github.com/labstack/echo/v4\")\nfunc main(){ addr:=\"127.0.0.1:\"+os.Getenv(\"PORT\"); r:=echo.New(); r.GET(\"/\",func(c echo.Context)error{return c.String(200,\"Echo\")}); panic(r.Start(addr)) }\n"
+      },
+      "Env": {}
+    },
+    "Axum": {
+      "Provider": "Rust",
+      "File": "Cargo.toml",
+      "Contains": "axum",
+      "Run": "run",
+      "Create": "cargo fmt",
+      "Actions": {},
+      "Files": {
+        "Cargo.toml": "[package]\nname=\"{name}\"\nversion=\"0.1.0\"\nedition=\"2021\"\n[dependencies]\naxum = \"0.8\"\ntokio = { version=\"1\", features=[\"full\"] }\n",
+        "src/main.rs": "fn port()->u16{std::env::var(\"PORT\").unwrap().parse().unwrap()}\n#[tokio::main]\nasync fn main(){let r=axum::Router::new().route(\"/\",axum::routing::get(||async{\"Axum\"}));let l=tokio::net::TcpListener::bind((\"127.0.0.1\",port())).await.unwrap();axum::serve(l,r).await.unwrap();}"
+      },
+      "Env": {}
+    },
+    "Actix Web": {
+      "Provider": "Rust",
+      "File": "Cargo.toml",
+      "Contains": "actix-web",
+      "Run": "run",
+      "Create": "cargo fmt",
+      "Actions": {},
+      "Files": {
+        "Cargo.toml": "[package]\nname=\"{name}\"\nversion=\"0.1.0\"\nedition=\"2021\"\n[dependencies]\nactix-web = \"4\"\n",
+        "src/main.rs": "fn port()->u16{std::env::var(\"PORT\").unwrap().parse().unwrap()}\nuse actix_web::*;\n#[actix_web::main]\nasync fn main()->std::io::Result<()>{HttpServer::new(||App::new().route(\"/\",web::get().to(||async{\"Actix\"}))).bind((\"127.0.0.1\",port()))?.run().await}"
+      },
+      "Env": {}
+    },
+    "Rocket": {
+      "Provider": "Rust",
+      "File": "Cargo.toml",
+      "Contains": "rocket",
+      "Run": "run",
+      "Create": "cargo fmt",
+      "Actions": {},
+      "Files": {
+        "Cargo.toml": "[package]\nname=\"{name}\"\nversion=\"0.1.0\"\nedition=\"2021\"\n[dependencies]\nrocket = \"0.5\"\n",
+        "src/main.rs": "#[rocket::get(\"/\")] fn home()->&'static str{\"Rocket\"}\n#[rocket::launch] fn rocket()->_{rocket::build().mount(\"/\",rocket::routes![home])}"
+      },
+      "Env": {
+        "ROCKET_PORT": "{port}",
+        "ROCKET_ADDRESS": "127.0.0.1"
+      }
+    },
+    "Rails": {
+      "Provider": "Ruby",
+      "File": "Gemfile",
+      "Contains": "rails",
+      "Run": "bin/rails server -b 127.0.0.1 -p {port}",
+      "Create": "rails new {name}",
+      "Actions": {
+        "Database": "ruby bin/rails db:prepare",
+        "Migrate": "ruby bin/rails db:migrate",
+        "Rollback": "ruby bin/rails db:rollback",
+        "Worker": "ruby bin/jobs",
+        "Sidekiq": "bundle exec sidekiq",
+        "Test": "ruby bin/rails test"
+      },
+      "Files": {},
+      "Env": {
+        "RAILS_DEVELOPMENT_HOSTS": "{domain}"
+      }
+    },
+    "Hanami": {
+      "Provider": "Ruby",
+      "File": "Gemfile",
+      "Contains": "hanami",
+      "Run": "-S bundle exec hanami server --host=127.0.0.1 --port={port}",
+      "Create": "hanami new {name}",
+      "Actions": {
+        "Migrate": "bundle exec hanami db migrate",
+        "Test": "bundle exec rspec"
+      },
+      "Files": {},
+      "Env": {}
+    },
+    "Sinatra": {
+      "Provider": "Ruby",
+      "File": "Gemfile",
+      "Contains": "sinatra",
+      "Run": "-rbundler/setup app.rb",
+      "Create": "bundle install",
+      "Actions": {},
+      "Files": {
+        "Gemfile": "source \"https://rubygems.org\"\ngem \"sinatra\"\ngem \"webrick\"\ngem \"rackup\"\n",
+        "app.rb": "require 'sinatra'\nset :bind, '127.0.0.1'\nset :port, ENV.fetch('PORT').to_i\nget('/') { 'Sinatra' }\n"
+      },
+      "Env": {}
+    },
+    "Ruby Native": {
+      "Provider": "Ruby",
+      "File": "app.rb",
+      "Contains": "",
+      "Run": "app.rb",
+      "Create": "ruby -c app.rb",
+      "Actions": {
+        "Test": "ruby -c app.rb",
+        "Build": "ruby -c app.rb",
+        "Dependencies": "bundle install"
+      },
+      "Files": {
+        "Gemfile": "source \"https://rubygems.org\"\n",
+        "app.rb": "require 'socket'\nserver = TCPServer.new('127.0.0.1', ENV.fetch('PORT').to_i)\nloop do\n  socket = server.accept\n  begin\n    socket.gets\n    socket.write \"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 4\\r\\n\\r\\nRuby\"\n  ensure\n    socket.close\n  end\nend\n"
+      },
+      "Env": {}
+    },
+    "FastAPI": {
+      "Provider": "Python",
+      "File": "requirements.txt",
+      "Contains": "fastapi",
+      "Run": "-m uvicorn main:app --reload --port {port}",
+      "Create": "python -m venv .venv && .venv\\Scripts\\python -m pip install -r requirements.txt",
+      "Actions": {
+        "Build": "python -m compileall -q main.py"
+      },
+      "Files": {
+        "requirements.txt": "fastapi\nuvicorn\n",
+        "main.py": "from fastapi import FastAPI\napp = FastAPI()\n@app.get(\"/\")\ndef home():\n    return \"Hello\"\n"
+      },
+      "Env": {}
+    },
+    "Flask": {
+      "Provider": "Python",
+      "File": "requirements.txt",
+      "Contains": "flask",
+      "Run": "-m flask --app app run --debug --port {port}",
+      "Create": "python -m venv .venv && .venv\\Scripts\\python -m pip install -r requirements.txt",
+      "Actions": {
+        "Build": "python -m compileall -q app.py"
+      },
+      "Files": {
+        "requirements.txt": "flask\n",
+        "app.py": "from flask import Flask\napp = Flask(__name__)\n@app.get(\"/\")\ndef home():\n    return \"Hello\"\n"
+      },
+      "Env": {}
+    },
+    "Symfony": {
+      "Provider": "PHP",
+      "File": "composer.json",
+      "Contains": "symfony/framework-bundle",
+      "Run": "-S 127.0.0.1:{port} -t public",
+      "Create": "composer create-project symfony/skeleton {name}",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "Laravel": {
+      "Provider": "PHP",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "composer create-project laravel/laravel {name}",
+      "Actions": {
+        "Tinker": "php artisan tinker",
+        "Migrate": "php artisan migrate",
+        "Worker": "php artisan queue:work",
+        "Test": "php artisan test"
+      },
+      "Files": {},
+      "Env": {}
+    },
+    "Django": {
+      "Provider": "Python",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "python -m django startproject {name}",
+      "Actions": {
+        "Dependencies": "python -m pip install django",
+        "Build": "python manage.py check",
+        "Test": "python manage.py test",
+        "Migrate": "python manage.py migrate",
+        "Install Django": "python -m pip install django"
+      },
+      "Files": {},
+      "Env": {}
+    },
+    "next": {
+      "Provider": "Node.js",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "npx create-next-app@latest {name}",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "@nestjs/core": {
+      "Provider": "Node.js",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "npx @nestjs/cli new {name}",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "react": {
+      "Provider": "Node.js",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "npm create vite@latest {name} -- --template react-ts",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "nuxt": {
+      "Provider": "Node.js",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "npm create nuxt@latest {name}",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "express": {
+      "Provider": "Node.js",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "npx express-generator {name}",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "CodeIgniter": {
+      "Provider": "PHP",
+      "File": "composer.json",
+      "Contains": "codeigniter4/framework",
+      "Run": "spark serve --host 127.0.0.1 --port {port}",
+      "Create": "composer create-project codeigniter4/appstarter {name}",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "PHP": {
+      "Provider": "PHP",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "php -l index.php",
+      "Actions": {},
+      "Files": {
+        "index.php": "<?php echo \"Stark Control\";\n"
+      },
+      "Env": {}
+    },
+    "vue": {
+      "Provider": "Node.js",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "npm create vue@latest {name}",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "@angular/core": {
+      "Provider": "Node.js",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "npx @angular/cli new {name}",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "svelte": {
+      "Provider": "Node.js",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "npm create vite@latest {name} -- --template svelte-ts",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "@sveltejs/kit": {
+      "Provider": "Node.js",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "npx sv create {name}",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "astro": {
+      "Provider": "Node.js",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "npm create astro@latest {name}",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "@adonisjs/core": {
+      "Provider": "Node.js",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "npm init adonisjs@latest {name}",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "fastify": {
+      "Provider": "Node.js",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "npx fastify-cli generate {name}",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "Streamlit": {
+      "Provider": "Python",
+      "File": "requirements.txt",
+      "Contains": "streamlit",
+      "Run": "-m streamlit run app.py --server.address 127.0.0.1 --server.port {port}",
+      "Create": "python -m venv .venv && .venv\\Scripts\\python -m pip install -r requirements.txt",
+      "Actions": {},
+      "Files": {
+        "requirements.txt": "streamlit\n",
+        "app.py": "import streamlit as st\nst.write(\"Ready\")\n"
+      },
+      "Env": {}
+    },
+    "Python Native": {
+      "Provider": "Python",
+      "File": "server.py",
+      "Contains": "http.server",
+      "Run": "server.py",
+      "Create": "python -m py_compile server.py",
+      "Actions": {
+        "Build": "python -m py_compile server.py"
+      },
+      "Files": {
+        "server.py": "import os\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\nclass App(BaseHTTPRequestHandler):\n    def do_GET(self):\n        self.send_response(200)\n        self.end_headers()\n        self.wfile.write(b\"Ready\")\nHTTPServer((\"127.0.0.1\", int(os.environ[\"PORT\"])), App).serve_forever()\n"
+      },
+      "Env": {}
+    },
+    "Go": {
+      "Provider": "Go",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "go fmt .",
+      "Actions": {},
+      "Files": {
+        "go.mod": "module example.local/{name}\n\ngo 1.23\n",
+        "main.go": "package main\nimport(\"os\";\"net/http\";\"fmt\")\nfunc main(){http.HandleFunc(\"/\",func(w http.ResponseWriter,r *http.Request){fmt.Fprintln(w,\"Ready\")});panic(http.ListenAndServe(\"127.0.0.1:\"+os.Getenv(\"PORT\"),nil))}\n"
+      },
+      "Env": {}
+    },
+    "Rust": {
+      "Provider": "Rust",
+      "File": "",
+      "Contains": "",
+      "Run": "",
+      "Create": "cargo fmt",
+      "Actions": {},
+      "Files": {
+        "Cargo.toml": "[package]\nname=\"{name}\"\nversion=\"0.1.0\"\nedition=\"2021\"\n",
+        "src/main.rs": "use std::io::{Read,Write};\nfn main(){let server=std::net::TcpListener::bind((\"127.0.0.1\",std::env::var(\"PORT\").unwrap().parse::<u16>().unwrap())).unwrap();for mut client in server.incoming().flatten(){let _=client.read(&mut [0;1024]);let _=client.write_all(b\"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 5\\r\\n\\r\\nReady\");}}"
+      },
+      "Env": {}
+    },
+    "Blazor": {
+      "Provider": ".NET",
+      "File": "Components/App.razor",
+      "Contains": "",
+      "Run": "run --no-launch-profile -- --urls http://127.0.0.1:{port}",
+      "Create": "dotnet new blazor -o {name} --no-https",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    "ASP.NET Core": {
+      "Provider": ".NET",
+      "File": "Program.cs",
+      "Contains": "WebApplication.Create",
+      "Run": "run --no-launch-profile -- --urls http://127.0.0.1:{port}",
+      "Create": "dotnet new web -o {name} --no-https",
+      "Actions": {},
+      "Files": {},
+      "Env": {}
+    },
+    ".NET Native": {
+      "Provider": ".NET",
+      "File": "Program.cs",
+      "Contains": "TcpListener",
+      "Run": "run --no-launch-profile",
+      "Create": "dotnet build",
+      "Actions": {},
+      "Files": {
+        "App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup></Project>",
+        "Program.cs": "using System;\nusing System.Net;\nusing System.Net.Sockets;\nusing System.Text;\nvar listener = new TcpListener(IPAddress.Loopback, int.Parse(Environment.GetEnvironmentVariable(\"PORT\")!));\nlistener.Start();\nwhile (true)\n{\n    using var client = await listener.AcceptTcpClientAsync();\n    using var stream = client.GetStream();\n    await stream.ReadAsync(new byte[4096]);\n    await stream.WriteAsync(Encoding.ASCII.GetBytes(\"HTTP/1.1 200 OK\\r\\nContent-Length: 5\\r\\nConnection: close\\r\\n\\r\\nReady\"));\n}\n"
+      },
+      "Env": {}
+    },
+    "Java Native": {
+      "Provider": "Java",
+      "File": "Main.java",
+      "Contains": "HttpServer",
+      "Run": "Main.java",
+      "Create": "javac Main.java",
+      "Actions": {
+        "Build": "javac Main.java"
+      },
+      "Files": {
+        "Main.java": "import com.sun.net.httpserver.HttpServer;\nimport java.net.InetSocketAddress;\nclass Main { public static void main(String[] args) throws Exception {\n var server=HttpServer.create(new InetSocketAddress(\"127.0.0.1\",Integer.parseInt(System.getenv(\"PORT\"))),0);\n server.createContext(\"/\",e->{e.sendResponseHeaders(200,5);e.getResponseBody().write(\"Ready\".getBytes());e.close();});server.start();\n}}\n"
+      },
+      "Env": {}
+    },
+    "Spring Boot": {
+      "Provider": "Java",
+      "File": "pom.xml",
+      "Contains": "spring-boot",
+      "Run": "-jar target/app.jar --server.address=127.0.0.1 --server.port={port}",
+      "Create": "curl.exe -fL \"https://start.spring.io/starter.zip?type=maven-project&dependencies=web&artifactId=app&baseDir={name}\" -o {name}.zip && tar.exe -xf {name}.zip",
+      "Actions": {
+        "Build": "mvnw.cmd package && copy /Y target\\app-*.jar target\\app.jar"
+      },
+      "Files": {},
+      "Env": {}
+    },
+    "Deno": {
+      "Provider": "Deno",
+      "File": "deno.json",
+      "Contains": "",
+      "Run": "run --allow-env=PORT --allow-net=127.0.0.1 main.ts",
+      "Create": "deno check main.ts",
+      "Actions": {},
+      "Files": {
+        "deno.json": "{}",
+        "main.ts": "Deno.serve({hostname:\"127.0.0.1\",port:Number(Deno.env.get(\"PORT\"))},()=>new Response(\"Ready\"))"
+      },
+      "Env": {}
+    },
+    "Bun": {
+      "Provider": "Bun",
+      "File": "index.ts",
+      "Contains": "Bun.serve",
+      "Run": "run index.ts",
+      "Create": "bun --version",
+      "Actions": {},
+      "Files": {
+        "index.ts": "Bun.serve({hostname:\"127.0.0.1\",port:Number(process.env.PORT),fetch:()=>new Response(\"Ready\")})"
+      },
+      "Env": {}
+    }
+  }
+}
