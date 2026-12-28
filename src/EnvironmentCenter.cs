@@ -84,7 +84,7 @@ partial class Desktop
             Background = ColorOf(bg),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(9, 3, 9, 3),
-            Margin = new Thickness(0, 0, 6, 0),
+            Margin = new Thickness(0, 2, 6, 2),
             VerticalAlignment = VerticalAlignment.Center,
             Child = sp
         };
@@ -126,6 +126,74 @@ partial class Desktop
             Child = content
         };
         Results.Children.Add(b);
+        return b;
+    }
+
+    (WrapPanel Primary, WrapPanel Footer) ServiceCardWithFooter(string badgeCode, string badgeBg, string badgeFg, string title, string subtitle, string? tooltipPath, IEnumerable<Border> pills, string searchTag, bool activeBorder = false)
+    {
+        var outer = new StackPanel();
+        var topDock = new DockPanel();
+        var buttons = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+        DockPanel.SetDock(buttons, Dock.Right);
+        topDock.Children.Add(buttons);
+
+        var left = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
+        var icon = Badge(badgeCode, badgeBg, badgeFg);
+        DockPanel.SetDock(icon, Dock.Left);
+        left.Children.Add(icon);
+
+        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var topLine = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        topLine.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        foreach (var pill in pills) topLine.Children.Add(pill);
+        info.Children.Add(topLine);
+        if (!string.IsNullOrWhiteSpace(subtitle))
+        {
+            info.Children.Add(new TextBlock
+            {
+                Text = subtitle,
+                Foreground = ColorOf("#6F655C"),
+                FontSize = 12,
+                FontFamily = subtitle.Contains("://") || subtitle.Contains(":\\") ? new FontFamily("Consolas") : FontFamily,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = tooltipPath ?? subtitle,
+                Margin = new Thickness(0, 3, 10, 0)
+            });
+        }
+        left.Children.Add(info);
+        topDock.Children.Add(left);
+        outer.Children.Add(topDock);
+
+        var footer = new WrapPanel { Margin = new Thickness(56, 8, 0, 0) };
+        var footerBorder = new Border { BorderBrush = ColorOf("#F1EBE3"), BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(0, 2, 0, 0), Child = footer };
+        outer.Children.Add(footerBorder);
+
+        Results.Children.Add(new Border
+        {
+            Tag = searchTag,
+            Background = ColorOf("#FFFFFF"),
+            CornerRadius = new CornerRadius(10),
+            BorderBrush = ColorOf(activeBorder ? "#B9D7BE" : "#E6DFD6"),
+            BorderThickness = new Thickness(1),
+            Margin = new Thickness(0, 0, 0, 9),
+            Padding = new Thickness(15, 12, 15, 10),
+            Child = outer
+        });
+        return (buttons, footer);
+    }
+
+    Button GhostAction(WrapPanel row, string label, Func<Task> action)
+    {
+        var b = new Button { Content = label, Style = (Style)FindResource("Ghost"), Margin = new Thickness(0, 0, 4, 0), Padding = new Thickness(8, 3, 8, 3), FontSize = 12 };
+        b.Click += async (_, _) =>
+        {
+            if (changing) return;
+            changing = true; b.IsEnabled = false;
+            try { await action(); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Stark Dev"); }
+            finally { changing = false; b.IsEnabled = true; }
+        };
+        row.Children.Add(b);
         return b;
     }
 
@@ -536,7 +604,10 @@ partial class Desktop
 
         foreach (var (header, names) in groups)
         {
-            var matched = tools.Where(t => names.Contains(t.Name)).ToList();
+            var matched = tools.Where(t => names.Contains(t.Name))
+                .OrderBy(t => Array.IndexOf(names, t.Name))
+                .ThenByDescending(t => t.Version, StringComparer.OrdinalIgnoreCase)
+                .ToList();
             if (matched.Count == 0) continue;
             SectionHeader(header);
             foreach (var t in matched)
@@ -545,11 +616,11 @@ partial class Desktop
                 bool isDef = canDefault && settings.GetDefault(t.Name).Equals(t.Path, StringComparison.OrdinalIgnoreCase);
                 var (code, bg, fg) = StyleFor(t.Name);
                 var pills = new List<Border> { Pill(t.Source, "#F3EFE9", "#655B53") };
-                if (isDef) pills.Add(Pill("★ Default", "#E3F2E8", "#23704F"));
+                if (isDef) pills.Add(Pill("★ Default", "#E6F4EC", "#1F6E4A"));
                 var row = ServiceCard(code, bg, fg, $"{t.Name}  {t.Version}".Trim(), t.Path, t.Path, pills, $"{t.Name} {t.Version} {t.Source} {t.Path}", isDef);
 
                 if (canDefault && !isDef)
-                    ActionButton(row, "Set default", () => { settings.SetDefault(t.Name, t.Path); return Task.CompletedTask; }, true);
+                    ActionButton(row, "Set default", () => { settings.SetDefault(t.Name, t.Path); return Task.CompletedTask; }, true, "#FFFFFF", "#2F2925", "#DDD5CA");
                 if (t.Name == "PHP")
                 {
                     ActionButton(row, "php.ini", async () =>
@@ -590,13 +661,13 @@ partial class Desktop
             RowHeight = 34,
             FontSize = 12.5
         };
-        portsGrid.Columns.Add(new DataGridTextColumn { Header = "Proto", Binding = new Binding("Network"), Width = 65 });
-        portsGrid.Columns.Add(new DataGridTextColumn { Header = "Port", Binding = new Binding("Port"), Width = 75 });
-        portsGrid.Columns.Add(new DataGridTextColumn { Header = "Address", Binding = new Binding("Address"), Width = 175 });
-        portsGrid.Columns.Add(new DataGridTextColumn { Header = "Process", Binding = new Binding("Owner"), Width = 150 });
-        portsGrid.Columns.Add(new DataGridTextColumn { Header = "PID", Binding = new Binding("Pid"), Width = 75 });
-        portsGrid.Columns.Add(new DataGridTextColumn { Header = "Executable", Binding = new Binding("Image"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
-        Results.Children.Add(portsGrid);
+        portsGrid.Columns.Add(new DataGridTextColumn { Header = "PROTO", Binding = new Binding("Network"), Width = 68 });
+        portsGrid.Columns.Add(new DataGridTextColumn { Header = "PORT", Binding = new Binding("Port"), Width = 78 });
+        portsGrid.Columns.Add(new DataGridTextColumn { Header = "ADDRESS", Binding = new Binding("Address"), Width = 175 });
+        portsGrid.Columns.Add(new DataGridTextColumn { Header = "PROCESS", Binding = new Binding("Owner"), Width = 155 });
+        portsGrid.Columns.Add(new DataGridTextColumn { Header = "PID", Binding = new Binding("Pid"), Width = 78 });
+        portsGrid.Columns.Add(new DataGridTextColumn { Header = "EXECUTABLE", Binding = new Binding("Image"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        Results.Children.Add(new Border { CornerRadius = new CornerRadius(10), BorderBrush = ColorOf("#E6DFD6"), BorderThickness = new Thickness(1), ClipToBounds = true, Child = portsGrid });
     }
 
     async Task RenderDnsHttpsPage(int token)
@@ -604,30 +675,32 @@ partial class Desktop
         bool caTrusted = LocalCa.IsTrusted();
         centerSummary = caTrusted ? "Local Dev CA trusted · HTTPS certificates are trusted by Chrome & Edge" : "Loopback routing · install Local Dev CA for trusted HTTPS or use self-signed preview";
 
-        var banner = new DockPanel();
-        var btns = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        var banner = new StackPanel();
+        var topRow = new DockPanel();
+        var btns = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
         DockPanel.SetDock(btns, Dock.Right);
-        banner.Children.Add(btns);
+        topRow.Children.Add(btns);
 
-        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var titleRow = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        titleRow.Children.Add(new TextBlock { Text = "Local DNS & HTTPS", FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 10, 0) });
-        titleRow.Children.Add(Pill(network, "#E3F2E8", "#23704F", "#23704F"));
-        titleRow.Children.Add(Pill(caTrusted ? "CA Trusted ✓" : "CA Not Installed", caTrusted ? "#E3F2E8" : "#F8EAD8", caTrusted ? "#23704F" : "#9A5B13"));
+        titleRow.Children.Add(new TextBlock { Text = "Local DNS & HTTPS", FontSize = 15, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+        titleRow.Children.Add(Pill(network, "#E6F4EC", "#1F6E4A", "#1F6E4A"));
+        titleRow.Children.Add(Pill(caTrusted ? "CA Trusted ✓" : "CA Not Installed", caTrusted ? "#E6F4EC" : "#FBF0DF", caTrusted ? "#1F6E4A" : "#9A5B13"));
         if (proxy.Certificate != null)
             titleRow.Children.Add(Pill($"HTTPS :{proxy.SecurePort}", "#E1ECF8", "#2B5E9E", "#2B5E9E"));
-        info.Children.Add(titleRow);
-        info.Children.Add(new TextBlock
+        topRow.Children.Add(titleRow);
+        banner.Children.Add(topRow);
+
+        banner.Children.Add(new TextBlock
         {
-            Text = proxy.Certificate is { } cert ? $"Active cert expires {cert.NotAfter:yyyy-MM-dd HH:mm} · SHA-256 {cert.GetCertHashString(HashAlgorithmName.SHA256)[..16]}…" : "Sync .test domains to Windows hosts and enable trusted local HTTPS with one click.",
+            Text = proxy.Certificate is { } cert ? $"Active certificate expires {cert.NotAfter:yyyy-MM-dd HH:mm} · SHA-256 {cert.GetCertHashString(HashAlgorithmName.SHA256)[..16]}…" : "Sync .test domains to Windows hosts and enable trusted local HTTPS with one click.",
             Foreground = ColorOf("#655B53"),
             FontSize = 12,
-            Margin = new Thickness(0, 5, 0, 0)
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 6, 0, 0)
         });
-        banner.Children.Add(info);
 
         if (proxy.Certificate == null)
-            ActionButton(btns, "Enable HTTPS", () => proxy.EnableTls(Enumerable.Range(18443, 20).First(p => !Inventory.PortBusy(p)), catalog.Items), true, "#23704F", "#FFFFFF", "#1E6245");
+            ActionButton(btns, "Enable HTTPS", () => proxy.EnableTls(Enumerable.Range(18443, 20).First(p => !Inventory.PortBusy(p)), catalog.Items), true, "#1F6E4A", "#FFFFFF", "#1B5E3F");
         else
             ActionButton(btns, "Disable HTTPS", proxy.DisableTls, true, "#FCECEB", "#B13932", "#EFC5C2");
 
@@ -641,7 +714,7 @@ partial class Desktop
                     MessageBox.Show(this, "Local Dev CA installed. Restart HTTPS (if enabled) so new sites use trusted certificates.", "Stark Dev");
                 }
                 return Task.CompletedTask;
-            }, true);
+            }, true, "#FFFFFF", "#2F2925", "#DDD5CA");
         }
         else
         {
@@ -650,10 +723,10 @@ partial class Desktop
                 if (Confirm("Remove 'Stark Dev Local CA' from your CurrentUser Trusted Root store and delete local CA keys?"))
                     LocalCa.Remove();
                 return Task.CompletedTask;
-            }, true);
+            }, true, "#FFFFFF", "#B13932", "#EFC5C2");
         }
 
-        ActionButton(btns, "Sync .test to hosts", async () =>
+        ActionButton(btns, "Sync hosts", async () =>
         {
             var domains = catalog.Items.Select(s => s.Domain).Distinct().OrderBy(x => x).ToList();
             if (domains.Count == 0) throw new IOException("Register projects first.");
@@ -663,7 +736,7 @@ partial class Desktop
                 await Task.WhenAll(catalog.Items.Select(ResolveAddress));
                 MessageBox.Show(this, "Synced " + domains.Count + " .test domain(s) to hosts.", "Stark Dev");
             }
-        }, true);
+        }, true, "#FFFFFF", "#2F2925", "#DDD5CA");
         ActionButton(btns, "View hosts", () => { Process.Start(Commands.Info(System.IO.Path.Combine(Environment.SystemDirectory, "notepad.exe"), Inventory.Hosts)); return Task.CompletedTask; });
         BannerCard(banner);
 
@@ -796,14 +869,11 @@ partial class Desktop
                 verified ? "#23704F" : busy ? "#B86B52" : "#B5ABA2")
         };
 
-        var row = ServiceCard(code, bg, fg, db.Name, db.ConnectionUri, db.DBPath, pills, $"{db.Name} {db.Type} {db.Version} {db.Port} {db.ConnectionUri}", verified);
+        var (row, footer) = ServiceCardWithFooter(code, bg, fg, db.Name, db.ConnectionUri, db.DBPath, pills, $"{db.Name} {db.Type} {db.Version} {db.Port} {db.ConnectionUri}", verified);
 
         if (db.Supported && !busy)
         {
-            ActionButton(row, "▶ Start", async () =>
-            {
-                await postgres.Start(db);
-            }, true, "#23704F", "#FFFFFF", "#1E6245");
+            ActionButton(row, "▶ Start", async () => { await postgres.Start(db); }, true, "#1F6E4A", "#FFFFFF", "#1B5E3F");
         }
         if (db.Supported && verified)
         {
@@ -812,33 +882,33 @@ partial class Desktop
                 if (Confirm($"Gracefully stop {engineLabel} ({db.Name}) on :{db.Port}?"))
                     await postgres.Stop(db, allowVerifiedExternal: true);
             }, true, "#FCECEB", "#B13932", "#EFC5C2");
-            ActionButton(row, "↻ Restart", async () =>
+            ActionButton(row, "↻", async () =>
             {
                 await postgres.Stop(db, allowVerifiedExternal: true);
                 await postgres.Start(db);
-            }, true);
+            }, true, "#FFFFFF", "#2F2925", "#DDD5CA").ToolTip = "Restart " + db.Name;
         }
 
         if (verified)
         {
-            ActionButton(row, "TablePlus ↗", () => { Commands.OpenTablePlus(db); return Task.CompletedTask; }, false, "#F8EAD8", "#9A5B13", "#E9CFA9");
+            ActionButton(row, "TablePlus ↗", () => { Commands.OpenTablePlus(db); return Task.CompletedTask; }, false, "#FBF0DF", "#9A5B13", "#E9CFA9");
             var cliLabel = db.Type switch { "postgresql" => "psql", "mysql" => "mysql", "redis" => "redis-cli", _ => "CLI" };
             ActionButton(row, cliLabel, () => { Commands.OpenDatabaseCli(db); return Task.CompletedTask; });
         }
 
-        ActionButton(row, "Copy URL", () => { Clipboard.SetText(db.ConnectionUri); return Task.CompletedTask; });
-        if (File.Exists(db.ConfigFile)) LinkButton(row, "Config", db.ConfigFile);
-        if (Directory.Exists(db.DBPath) && Inventory.Inside(db.DBPath, Inventory.DB)) LinkButton(row, "Data", db.DBPath);
+        GhostAction(footer, "Copy URL", () => { Clipboard.SetText(db.ConnectionUri); return Task.CompletedTask; });
+        if (File.Exists(db.ConfigFile)) GhostAction(footer, "Config", () => { Shell(db.ConfigFile); return Task.CompletedTask; });
+        if (Directory.Exists(db.DBPath) && Inventory.Inside(db.DBPath, Inventory.DB)) GhostAction(footer, "Data folder", () => { Shell(db.DBPath); return Task.CompletedTask; });
 
         if (!db.ValidPostgres || !verified) return;
-        ActionButton(row, "Databases", async () =>
+        GhostAction(footer, "Databases", async () =>
         {
             var names = await Postgres.List(db);
-            var list = new ComboBox { ItemsSource = names.Split('\n').Select(s => s.Trim()).ToArray(), MinWidth = 135, SelectedIndex = 0, Margin = new Thickness(6, 3, 0, 3) };
-            row.Children.Add(list);
-            ActionButton(row, "Back up", async () => { if (Confirm("Save a private local dump of " + list.Text + "?")) Shell(await Postgres.Dump(db, list.Text)); });
+            var list = new ComboBox { ItemsSource = names.Split('\n').Select(s => s.Trim()).ToArray(), MinWidth = 140, SelectedIndex = 0, Margin = new Thickness(6, 0, 4, 0) };
+            footer.Children.Add(list);
+            GhostAction(footer, "Back up", async () => { if (Confirm("Save a private local dump of " + list.Text + "?")) Shell(await Postgres.Dump(db, list.Text)); });
         });
-        ActionButton(row, "Restore", async () =>
+        GhostAction(footer, "Restore dump", async () =>
         {
             var select = new OpenFileDialog { InitialDirectory = System.IO.Path.Combine(Inventory.Home, "Backups"), Filter = "Stark PostgreSQL backup|*.dump" };
             if (select.ShowDialog(this) != true || !Confirm("Restore this trusted dump into a NEW database on " + db.Address + "? Dumps can execute arbitrary SQL. Roles and grants are skipped.\n" + select.FileName)) return;

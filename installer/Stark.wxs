@@ -1,5 +1,5 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-<Package Name="Stark Dev" Manufacturer="Stark Dev" Version="0.6.0" UpgradeCode="8911A61D-72F5-4519-94A1-F77F22B315D8" Scope="perUser">
+<Package Name="Stark Dev" Manufacturer="Stark Dev" Version="0.7.0" UpgradeCode="8911A61D-72F5-4519-94A1-F77F22B315D8" Scope="perUser">
 <MajorUpgrade DowngradeErrorMessage="A newer version is installed."/>
 <Icon Id="Stark.ico" SourceFile="src\Brand\Stark.ico"/><Property Id="ARPPRODUCTICON" Value="Stark.ico"/>
 <MediaTemplate EmbedCab="yes"/>

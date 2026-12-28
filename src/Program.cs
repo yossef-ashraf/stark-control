@@ -10,7 +10,7 @@ class Program
 #if DEBUG
         if (args.SequenceEqual(new[] { "--preview" }) || args.SequenceEqual(new[] { "--check-ui" }))
         {
-            var preview = new Application();
+            var preview = LoadTheme(new Application());
             var window = new Desktop(new Catalog(Path.Combine(Path.GetTempPath(), "StarkPreview-" + Guid.NewGuid() + ".json"))) { Title = "Stark Dev Preview" };
             if (args[0] == "--check-ui") window.ContentRendered += window.VerifyPanels;
             return preview.Run(window);
@@ -22,7 +22,7 @@ class Program
         try
         {
             using var signal = Activation.Listen();
-            var app = new Application();
+            var app = LoadTheme(new Application());
             var desktop = new Desktop(new Catalog(Path.Combine(Inventory.Home, "projects.json")));
             var listener = ThreadPool.RegisterWaitForSingleObject(signal, (_, _) =>
                 desktop.Dispatcher.InvokeAsync(desktop.Restore), null, Timeout.Infinite, false);
@@ -30,6 +30,11 @@ class Program
             finally { listener.Unregister(null); }
         }
         catch (Exception e) { MessageBox.Show(e.Message, "Stark Dev"); return 1; }
+    }
+    static Application LoadTheme(Application app)
+    {
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Theme.xaml", UriKind.Absolute) });
+        return app;
     }
 #if DEBUG
     static async Task<int> Check(string path, string output)
