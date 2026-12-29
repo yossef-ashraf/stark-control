@@ -7,6 +7,7 @@ static class ContainerEngine
     public static async Task<string> Invoke(string[] args, CancellationToken cancel = default,
         string? variable = null, string? value = null, Action<string>? progress = null)
     {
+        cancel.ThrowIfCancellationRequested();
         var exe = Runner.Find("docker.exe") ?? throw new IOException("Install Docker Desktop first.");
         var info = new ProcessStartInfo(exe)
         {
@@ -44,14 +45,18 @@ static class ContainerEngine
             if (!process.HasExited) process.Kill(true);
             throw new IOException("Docker client stopped. Refresh the list to check the engine state.");
         }
-        var result = await output;
-        var message = await error;
+        var result = await output.WaitAsync(timeout.Token);
+        var message = await error.WaitAsync(timeout.Token);
         if (process.ExitCode != 0) throw new IOException(message == "" ? $"Docker exited with code {process.ExitCode}" : message);
         return result;
     }
     public static async Task<string> Owned(string name, CancellationToken token = default)
     {
         var id = await Invoke(["inspect", "--type", "container", "--format", "{{.Id}} {{index .Config.Labels \"stark.control\"}}", name], token);
+        return ValidateManagedId(id);
+    }
+    internal static string ValidateManagedId(string id)
+    {
         if (!Regex.IsMatch(id, @"\A[a-f0-9]{64} managed\z")) throw new IOException("Only Stark Control instances can be changed.");
         return id[..64];
     }

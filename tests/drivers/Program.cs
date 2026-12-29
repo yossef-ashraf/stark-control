@@ -10,7 +10,7 @@ void Put(string folder, string name, string body)
 }
 var samples = new Dictionary<string, (string, string)>
 {
-    ["CodeIgniter"] = ("composer.json", "codeigniter4/framework"),
+    ["CodeIgniter"] = ("composer.json", "{\"require\":{\"codeigniter4/framework\":\"*\"}}"),
     ["Blazor"] = ("Components/App.razor", ""),
     ["ASP.NET Core"] = ("Program.cs", "WebApplication.CreateBuilder(args)"),
     ["Spring Boot"] = ("pom.xml", "spring-boot"),
@@ -24,6 +24,12 @@ var samples = new Dictionary<string, (string, string)>
 };
 try
 {
+    var mixed = Path.Combine(root, "mixed");
+    Put(mixed, "composer.json", "{\"description\":\"symfony/framework-bundle\"}");
+    Put(mixed, "deno.json", "{}");
+    Put(mixed, "index.ts", "Bun.serve({})");
+    var choices = Drivers.Candidates(mixed).ToArray();
+    if (!choices.Contains("Deno") || !choices.Contains("Bun") || choices.Contains("Symfony")) throw new Exception("Mixed folder");
     using var json = JsonDocument.Parse(typeof(Project).Assembly.GetManifestResourceStream("StarkControl.Drivers.json")!);
     foreach (var row in json.RootElement.GetProperty("Adapters").EnumerateObject())
     {
@@ -39,7 +45,32 @@ try
         var p = Project.Read(folder);
         if (!Project.Supported(folder) || p.Framework != key || p.NativeArgsIfApplicable().Contains("{port}"))
             throw new Exception(key + " detected as " + p.Framework);
-        Console.WriteLine(key + " OK");
+        var provider = row.Value.GetProperty("Provider").GetString()!;
+        var generated = ComposeTemplates.BuildDockerFiles(provider, key, "sample", 0, false, false, false, false, false);
+        if (!generated.Dockerfile.StartsWith("FROM ") || generated.Dockerfile.Contains("tail -f") ||
+            generated.Dockerfile.Contains("http.server") || !generated.Compose.Contains("127.0.0.1:") ||
+            !generated.Compose.Contains("HOST=0.0.0.0")) throw new Exception("Container contract " + key);
+        if (Environment.GetEnvironmentVariable("STARK_CHECK_NATIVE") == "1" && key is ("PHP" or "Go" or ".NET Native"))
+        {
+            var created = Path.Combine(root, "created" + provider.Replace(".", ""));
+            Drivers.Scaffold(created, Drivers.Current.Adapters[key], "sample");
+            var project = Project.Read(created);
+            if (project.Framework != key) throw new Exception("Scaffold detection " + key);
+            var run = new Runner(project);
+            try
+            {
+                run.Start([project]);
+                for (int i = 0; i < 600 && run.State == "Starting"; i++) { await Task.Delay(200); run.Poll(); }
+                if (!run.Ready) throw new Exception(run.Log);
+                using var http = new HttpClient(new HttpClientHandler { UseProxy = false });
+                var body = await http.GetStringAsync("http://127.0.0.1:" + project.Port + "/");
+                if (body.Trim() != (key == "PHP" ? "Stark Control" : "Ready")) throw new Exception("Unexpected response " + key);
+            }
+            finally { if (!await run.StopAsync()) throw new Exception(run.Log); }
+            Console.WriteLine(key + " detection=PASS template=PASS create=PASS native=PASS http=PASS stop=PASS container=SKIPPED (separate suite)");
+            continue;
+        }
+        Console.WriteLine(key + " detection=PASS template=PASS create/native/container/http/stop=SKIPPED (fixture only, see integration checks)");
     }
 }
 finally { Directory.Delete(root, true); }
@@ -67,7 +98,7 @@ foreach (var path in args)
             home.EnsureSuccessStatusCode();
         }
     }
-    finally { await runner.StopAsync(); }
+    finally { if (!await runner.StopAsync()) throw new Exception(runner.Log); }
 }
 
 static class Commands

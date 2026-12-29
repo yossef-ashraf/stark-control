@@ -28,7 +28,7 @@ partial class Desktop
         var services = new List<ServicePing>();
         foreach (var db in Inventory.Databases().Where(d => d.Supported))
         {
-            var match = listeners.FirstOrDefault(r => r.Port == db.Port && r.Network == "TCP");
+            var match = Postgres.Endpoint(db, listeners);
             bool up = Postgres.MatchesEngine(db, match);
             var label = db.Type switch { "postgresql" => "PostgreSQL", "mysql" => "MySQL", "redis" => "Redis", _ => db.Type };
             services.Add(new(label, up, ":" + db.Port));
@@ -165,8 +165,16 @@ partial class Desktop
         ButtonFor("Drivers", () => { win.Close(); DriverTools(sender, args); });
         ButtonFor("Export report", () =>
         {
+            var reportText = health ? body.Text : null;
+            if (reportText == null || refreshing) { Notice.Show(win, "Open System health and wait for the report before exporting."); return; }
+            if (Notice.Show(win, "Include local paths and project names? Choose No for a summary without them.", "Report", MessageBoxButton.YesNoCancel) is var answer)
+            {
+                if (answer == MessageBoxResult.Cancel) return;
+                if (answer == MessageBoxResult.No) reportText = summary.Text;
+            }
+            if (Notice.Show(win, reportText, "Review export", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             var save = new Microsoft.Win32.SaveFileDialog { FileName = "stark-report.txt", Filter = "Report|*.txt" };
-            if (save.ShowDialog(win) == true) { File.WriteAllText(save.FileName, body.Text); Notice.Toast(win, "Report exported"); }
+            if (save.ShowDialog(win) == true) { File.WriteAllText(save.FileName, reportText); Notice.Toast(win, "Report exported"); }
         });
         ButtonFor("Share profiles", () =>
         {

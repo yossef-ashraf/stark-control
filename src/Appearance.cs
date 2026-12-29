@@ -184,10 +184,10 @@ static class Appearance
     {
         "#FFFFFF" or "#FFFDF9" or "#FCFBF9" or "#FAF7F2" or "#FAFAFB" => "#171B22",
         "#F7F3EE" or "#F7F2EC" or "#F4EFE9" or "#F3EFE9" or "#EDE7DF" or "#F1EBE3" or "#F7F7F8" or "#F4F4F5" => "#1E232D",
-        "#EFDCD1" or "#FFF9F5" or "#FFF7F2" or "#FEF2F0" => "#2C1B18",
+        "#EFDCD1" or "#FFF9F5" or "#FFF7F2" or "#FEF2F0" or "#FDF0EC" => "#2A1814",
         "#1C1917" or "#39322D" or "#2F2925" or "#1A1816" or "#413933" or "#18181B" => "#F4F4F5",
         "#655B53" or "#776358" or "#6F655C" or "#857B72" or "#796F67" or "#82756A" or "#57504A" or "#52525B" or "#71717A" => "#A1A1AA",
-        "#9F523B" or "#A4573F" or "#9A5038" or "#E04F33" or "#C8432A" => "#F47258",
+        "#9F523B" or "#A4573F" or "#9A5038" or "#E04F33" or "#C8432A" or "#B83B1D" or "#9A2F15" => "#D95B3B",
         "#DDD5CA" or "#E6DFD6" or "#E5DED6" or "#E4DCD2" or "#E7DED3" or "#E6E6E9" or "#E4E4E7" or "#D4D4D8" => "#272E3B",
         "#B9D7BE" => "#1B5E42",
         "#E6F4EC" or "#E3F2E8" or "#E0F0E4" or "#E2F2E8" or "#ECFDF5" => "#123326",
@@ -278,14 +278,18 @@ static class Appearance
             ["BgCard"] = "#171B22",
             ["BgSurfaceSubtle"] = "#1E232D",
             ["BgHover"] = "#252B37",
-            ["BgSelected"] = "#2C1B18",
+            ["BgSelected"] = "#2A1814",
             ["BorderSubtle"] = "#262C38",
             ["BorderStrong"] = "#374151",
+            ["BorderAccent"] = "#C44324",
             ["TextPrimary"] = "#F4F4F5",
             ["TextSecondary"] = "#A1A1AA",
-            ["TextMuted"] = "#71717A",
-            ["AccentBrush"] = "#E85D42",
-            ["AccentTextBrush"] = "#F47258"
+            ["TextMuted"] = "#A1A1AA",
+            ["StatusGood"] = "#75DBB3",
+            ["StatusBad"] = "#FCA5A5",
+            ["AccentBrush"] = "#C44324",
+            ["AccentHoverBrush"] = "#A8361B",
+            ["AccentTextBrush"] = "#D95B3B"
         })
         {
             if (Dark) app.Resources[key] = new BrushConverter().ConvertFromString(value);

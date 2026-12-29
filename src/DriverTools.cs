@@ -1,3 +1,4 @@
+using static Stark.ComposeTemplates;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -5,198 +6,34 @@ namespace Stark;
 
 partial class Desktop
 {
-    static (string Dockerfile, string Compose) BuildDockerFiles(string provider, string framework, string name, int appPort, bool addPg, bool addMysql, bool addRedis, bool addPma, bool addMailpit)
+    internal static void ApplyCreatedRuntime(Project item, string chosenExe)
     {
-        var dockerfile = provider switch
+        if (chosenExe == "System PATH")
         {
-            "PHP" => """
-                FROM php:8.4-cli
-                RUN docker-php-ext-install pdo pdo_mysql pdo_pgsql 2>/dev/null || true
-                COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
-                WORKDIR /app
-                COPY . .
-                EXPOSE 8000
-                CMD ["php", "-S", "0.0.0.0:8000", "-t", "public"]
-                """,
-            "Python" => """
-                FROM python:3.13-slim
-                WORKDIR /app
-                COPY requirements.txt* pyproject.toml* ./
-                RUN if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi
-                COPY . .
-                EXPOSE 8000
-                CMD ["python", "-m", "http.server", "8000"]
-                """,
-            "Go" => """
-                FROM golang:1.24-alpine
-                WORKDIR /app
-                COPY go.mod* go.sum* ./
-                RUN if [ -f go.mod ]; then go mod download; fi
-                COPY . .
-                EXPOSE 8080
-                CMD ["go", "run", "."]
-                """,
-            "Rust" => """
-                FROM rust:1.85-slim
-                WORKDIR /app
-                COPY . .
-                EXPOSE 8080
-                CMD ["cargo", "run"]
-                """,
-            "Ruby" => """
-                FROM ruby:3.4-slim
-                WORKDIR /app
-                COPY Gemfile* ./
-                RUN if [ -f Gemfile ]; then bundle install; fi
-                COPY . .
-                EXPOSE 3000
-                CMD ["ruby", "-run", "-e", "httpd", ".", "-p", "3000"]
-                """,
-            ".NET" => """
-                FROM mcr.microsoft.com/dotnet/sdk:8.0
-                WORKDIR /app
-                COPY . .
-                EXPOSE 5000
-                CMD ["dotnet", "run", "--urls", "http://0.0.0.0:5000"]
-                """,
-            "Java" => """
-                FROM eclipse-temurin:21-jdk-alpine
-                WORKDIR /app
-                COPY . .
-                EXPOSE 8080
-                CMD ["sh", "-c", "java -version && tail -f /dev/null"]
-                """,
-            "Deno" => """
-                FROM denoland/deno:latest
-                WORKDIR /app
-                COPY . .
-                EXPOSE 8000
-                CMD ["deno", "run", "--allow-net", "--allow-env", "main.ts"]
-                """,
-            "Bun" => """
-                FROM oven/bun:1-alpine
-                WORKDIR /app
-                COPY package.json* bun.lock* ./
-                RUN if [ -f package.json ]; then bun install; fi
-                COPY . .
-                EXPOSE 3000
-                CMD ["bun", "run", "dev"]
-                """,
-            "Static" => """
-                FROM nginx:stable-alpine
-                COPY . /usr/share/nginx/html
-                EXPOSE 80
-                """,
-            _ => """
-                FROM node:22-alpine
-                WORKDIR /app
-                COPY package*.json ./
-                RUN if [ -f package.json ]; then npm install; fi
-                COPY . .
-                EXPOSE 3000
-                CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
-                """
-        };
-
-        int containerPort = provider switch
-        {
-            "PHP" or "Python" or "Deno" => 8000,
-            "Go" or "Rust" or "Java" => 8080,
-            ".NET" => 5000,
-            "Static" => 80,
-            _ => 3000
-        };
-        if (appPort is < 1024 or > 65535) appPort = containerPort < 1024 ? 8080 : containerPort;
-
-        var sb = new StringBuilder();
-        sb.AppendLine("services:");
-        sb.AppendLine($"  app:");
-        sb.AppendLine("    build: .");
-        sb.AppendLine($"    container_name: stark-{name}-app");
-        sb.AppendLine("    ports:");
-        sb.AppendLine($"      - \"127.0.0.1:{appPort}:{containerPort}\"");
-        sb.AppendLine("    volumes:");
-        sb.AppendLine("      - .:/app");
-        sb.AppendLine("    environment:");
-        sb.AppendLine($"      - HOST=0.0.0.0");
-        sb.AppendLine($"      - PORT={containerPort}");
-        if (addPg) sb.AppendLine("      - DATABASE_URL=postgres://postgres:starkdev1234@postgres:5432/app");
-        if (addMysql) sb.AppendLine("      - MYSQL_URL=mysql://root:starkdev1234@mysql:3306/app");
-        if (addRedis) sb.AppendLine("      - REDIS_URL=redis://redis:6379");
-        if (addMailpit) sb.AppendLine("      - MAIL_HOST=mailpit\n      - MAIL_PORT=1025");
-
-        var volumes = new List<string>();
-        if (addPg)
-        {
-            sb.AppendLine("  postgres:");
-            sb.AppendLine("    image: postgres:17");
-            sb.AppendLine($"    container_name: stark-{name}-pg");
-            sb.AppendLine("    environment:");
-            sb.AppendLine("      POSTGRES_PASSWORD: starkdev1234");
-            sb.AppendLine("      POSTGRES_DB: app");
-            sb.AppendLine("    ports:");
-            sb.AppendLine("      - \"127.0.0.1:5432:5432\"");
-            sb.AppendLine("    volumes:");
-            sb.AppendLine("      - pg_data:/var/lib/postgresql/data");
-            volumes.Add("pg_data");
+            if (!item.Native) item.NodeFolder = "";
+            else if (item.Runtime != "Python" || !File.Exists(Path.Combine(item.Folder, ".venv","Scripts","python.exe")))
+                item.RuntimePath = Runner.Find(item.Binary) ?? "";
+            return;
         }
-        if (addMysql)
+        if (!File.Exists(chosenExe)) throw new IOException("Runtime missing: " + chosenExe);
+        if (!item.Native) item.NodeFolder = Path.GetDirectoryName(chosenExe) ?? "";
+        else
         {
-            sb.AppendLine("  mysql:");
-            sb.AppendLine("    image: mysql:8.4");
-            sb.AppendLine($"    container_name: stark-{name}-mysql");
-            sb.AppendLine("    environment:");
-            sb.AppendLine("      MYSQL_ROOT_PASSWORD: starkdev1234");
-            sb.AppendLine("      MYSQL_DATABASE: app");
-            sb.AppendLine("    ports:");
-            sb.AppendLine("      - \"127.0.0.1:3306:3306\"");
-            sb.AppendLine("    volumes:");
-            sb.AppendLine("      - mysql_data:/var/lib/mysql");
-            volumes.Add("mysql_data");
+            var venv = Path.Combine(item.Folder, ".venv", "Scripts", "python.exe");
+            item.RuntimePath = item.Runtime == "Python" && File.Exists(venv) ? venv : chosenExe;
         }
-        if (addRedis)
-        {
-            sb.AppendLine("  redis:");
-            sb.AppendLine("    image: redis:7-alpine");
-            sb.AppendLine($"    container_name: stark-{name}-redis");
-            sb.AppendLine("    ports:");
-            sb.AppendLine("      - \"127.0.0.1:6379:6379\"");
-        }
-        if (addPma)
-        {
-            sb.AppendLine("  phpmyadmin:");
-            sb.AppendLine("    image: phpmyadmin:latest");
-            sb.AppendLine($"    container_name: stark-{name}-pma");
-            sb.AppendLine("    extra_hosts:");
-            sb.AppendLine("      - \"host.docker.internal:host-gateway\"");
-            sb.AppendLine("    environment:");
-            sb.AppendLine("      PMA_ARBITRARY: 1");
-            sb.AppendLine(addMysql ? "      PMA_HOST: mysql" : "      PMA_HOST: host.docker.internal");
-            sb.AppendLine("    ports:");
-            sb.AppendLine("      - \"127.0.0.1:8081:80\"");
-        }
-        if (addMailpit)
-        {
-            sb.AppendLine("  mailpit:");
-            sb.AppendLine("    image: axllent/mailpit:latest");
-            sb.AppendLine($"    container_name: stark-{name}-mailpit");
-            sb.AppendLine("    ports:");
-            sb.AppendLine("      - \"127.0.0.1:1025:1025\"");
-            sb.AppendLine("      - \"127.0.0.1:8025:8025\"");
-        }
-        if (volumes.Count > 0)
-        {
-            sb.AppendLine("volumes:");
-            foreach (var v in volumes) sb.AppendLine($"  {v}:");
-        }
-        return (dockerfile.Trim() + "\n", sb.ToString());
     }
 
-    void DriverTools(object sender, RoutedEventArgs args) => Safe(() =>
+    void DriverTools(object sender, RoutedEventArgs args) => Discover(async () =>
+    {
+        var tools = await Task.Run(Inventory.Scan);
+        if (!closing) ShowDriverTools(tools, sender);
+    });
+
+    void ShowDriverTools(List<Tool> allTools, object sender)
     {
         var registry = Drivers.Current;
         var project = Selected;
-        var allTools = Inventory.Scan();
         var panel = new StackPanel { Margin = new Thickness(24) };
         var window = new Window
         {
@@ -255,7 +92,7 @@ partial class Desktop
             ItemsSource = new[]
             {
                 Local("Native (Without Docker — Local Runtime)", "محلي بدون Docker (بيئة التشغيل المثبتة)"),
-                Local("With Docker (Generate Dockerfile + docker-compose.yml)", "مع Docker (توليد Dockerfile وdocker-compose.yml)")
+                Local("Docker preview (local tools required, verify framework)", "Docker تجريبي (يتطلب أدوات محلية، تحقّق من توافق الإطار)")
             },
             SelectedIndex = 0,
             Padding = new Thickness(7)
@@ -320,15 +157,12 @@ partial class Desktop
         string Bin()
         {
             var chosen = SelectedRuntimeExe();
-            if (!string.IsNullOrEmpty(chosen) && File.Exists(chosen)) return Path.GetDirectoryName(chosen) ?? "";
-            if (Matches()) return project!.Native ? Path.GetDirectoryName(project.RuntimePath) ?? "" : project.NodeFolder;
-            var preferred = settings.GetDefault(Definition().Provider);
-            return preferred == "" ? "" : Path.GetDirectoryName(preferred) ?? "";
+            return chosen == "System PATH" ? "" : Path.GetDirectoryName(chosen) ?? "";
         }
         void PopulateVersions(string provider)
         {
             verMap.Clear();
-            var items = new List<string> { "Default / System PATH" };
+            var items = new List<string> { "System PATH" };
             var matches = allTools.Where(t => provider == "Static" ? t.Name is "Nginx" or "Caddy" or "Apache" : t.Name.Equals(provider, StringComparison.OrdinalIgnoreCase)).ToList();
             foreach (var t in matches)
             {
@@ -336,7 +170,9 @@ partial class Desktop
                 if (verMap.TryAdd(lbl, t.Path)) items.Add(lbl);
             }
             versionBox.ItemsSource = items;
-            var def = settings.GetDefault(provider);
+            var def = project?.Runtime == provider && sender != CreateProject && sender != HeaderNewProject
+                ? project.Native ? project.RuntimePath : Path.Combine(project.NodeFolder, "node.exe")
+                : settings.GetDefault(provider);
             var defLbl = verMap.FirstOrDefault(kv => kv.Value.Equals(def, StringComparison.OrdinalIgnoreCase)).Key;
             versionBox.Text = defLbl ?? items.First();
         }
@@ -356,6 +192,8 @@ partial class Desktop
             if (stack.SelectedItem == null) return;
             var a = Definition();
             commands = new(registry.Providers[a.Provider].Actions);
+            if (a.Provider == "Node.js" && Matches() && project!.Manager is "pnpm" or "yarn" or "bun")
+                foreach (var key in new[]{"Dependencies","Build","Test"}) commands[key] = commands[key].Replace("npm ", project.Manager + " ");
             foreach (var pair in a.Actions) commands[pair.Key] = pair.Value;
             if (a.Create != "") commands["Create"] = a.Create;
             action.ItemsSource = commands.Keys.ToArray();
@@ -386,13 +224,18 @@ partial class Desktop
         language.SelectedItem = project != null && registry.Adapters.TryGetValue(project.Framework, out var current) ? current.Provider : "Node.js";
         if (sender == CreateProject || sender == HeaderNewProject) action.SelectedItem = "Create";
 
+        bool creationDone = false;
         run.Click += (_, _) => Safe(() =>
         {
             if (!Regex.IsMatch(name.Text, @"\A[a-zA-Z][a-zA-Z0-9_-]{0,62}\z"))
                 throw new IOException("Use a simple project name starting with a letter.");
+            var runtime = SelectedRuntimeExe();
+            if (runtime != "System PATH" && (!Path.IsPathFullyQualified(runtime) || !File.Exists(runtime) ||
+                !Path.GetFileName(runtime).Equals(registry.Providers[Definition().Provider].Exe, StringComparison.OrdinalIgnoreCase)))
+                throw new IOException("Select an existing runtime executable for this provider.");
             var folder = !Creating() && Matches() ? project!.Folder : Pick();
             if (folder == null) return;
-            if (!Confirm($"Run with your Windows permissions in {folder}?\n\n{Command()}")) return;
+            if (!Confirm($"Run with your Windows permissions in {folder}? Runtime: {runtime}. Local creation commands run first, including in Docker mode.\n\n{Command()}")) return;
             string? created = null;
             bool wantDocker = UseDocker();
             var chosenExe = SelectedRuntimeExe();
@@ -405,7 +248,12 @@ partial class Desktop
             {
                 var target = created = Drivers.Child(folder, name.Text);
                 if (File.Exists(target + ".zip")) throw new IOException("An archive with this name already exists.");
-                if (File.Exists(target) || Directory.Exists(target)) throw new IOException("Choose an unused name.");
+                if (Directory.Exists(target) && Project.Supported(target))
+                {
+                    if (Confirm("A project exists here. Import it without rerunning creation?\n" + target)) Discover(() => ReviewFolder(target));
+                    return;
+                }
+                if (File.Exists(target) || Directory.Exists(target)) throw new IOException("Review existing folder before retrying: " + target);
                 if (Definition().Files.Count > 0)
                 {
                     Drivers.Scaffold(target, Definition(), name.Text);
@@ -434,29 +282,32 @@ partial class Desktop
                 if (withDocker)
                 {
                     Directory.CreateDirectory(folder);
-                    var (df, compose) = BuildDockerFiles(provider, fwKey, projName.ToLowerInvariant(), defPort, dPg, dMy, dRd, dPma, dMail);
+                    var (df, compose) = BuildDockerFiles(provider, fwKey, projName.ToLowerInvariant(), defPort, dPg, dMy, dRd, dPma, dMail, provider == "Node.js" ? Project.Read(folder) : null);
                     var dfPath = Path.Combine(folder, "Dockerfile");
                     var cpPath = Path.Combine(folder, "docker-compose.yml");
-                    if (!File.Exists(dfPath)) File.WriteAllText(dfPath, df);
+                    var ignore = Path.Combine(folder, ".dockerignore");
+                    if (!File.Exists(ignore)) File.WriteAllText(ignore, IgnorePatterns);
+                    else if (!Confirm("An existing .dockerignore will be preserved. Review it for private files before building. Continue?")) return;
+                    if (File.Exists(dfPath) || File.Exists(cpPath)) throw new IOException("Docker files already exist. Review them before starting Compose.");
+                    File.WriteAllText(dfPath, df);
                     if (!File.Exists(cpPath)) File.WriteAllText(cpPath, compose);
-                    if (dUp)
+                    if (dPg || dMy) ComposeKey(folder);
+                    if (dUp && Confirm("Build and start these loopback mappings?\n" + string.Join("\n", compose.Split('\n').Where(line => line.Contains("127.0.0.1:")))))
                     {
                         preview.Text = "Starting Docker Compose stack…";
-                        await ContainerEngine.Invoke(["compose", "-f", cpPath, "up", "-d", "--build"]);
+                        await ComposeCommand(cpPath, "up", "-d", "--build");
                     }
                 }
                 if (init) await Commands.Run(Runner.Find("git.exe") ?? throw new IOException("Git not found."), "-C", folder, "init");
                 var item = await Task.Run(() => Project.Read(folder));
-                if (!string.IsNullOrEmpty(chosenExe) && File.Exists(chosenExe))
-                {
-                    if (item.Native) item.RuntimePath = chosenExe;
-                    else item.NodeFolder = Path.GetDirectoryName(chosenExe) ?? "";
-                }
+                item.ComposeMode = withDocker;
+                ApplyCreatedRuntime(item, chosenExe);
                 if (!window.IsVisible) return;
+                creationDone = true;
                 window.Close();
-                Configure(item);
+                Configure(item, allTools, created: true);
             }
-            catch (Exception ex) { if (window.IsVisible) Notice.Error(window, ex.Message); }
+            catch (Exception ex) { if (window.IsVisible) Notice.Error(window, ex.Message + "\nReview files in " + folder + ". Use Add project to import a completed folder. No files were deleted."); }
             finally { panel.IsEnabled = true; RefreshPreview(); }
         }
 
@@ -471,6 +322,14 @@ partial class Desktop
             if (!File.Exists(Drivers.Custom)) File.WriteAllText(Drivers.Custom, "{\n  \"Providers\": {},\n  \"Adapters\": {}\n}");
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "notepad.exe")) { ArgumentList = { Drivers.Custom } });
         });
+        window.Closing += (_, e) =>
+        {
+            if (!panel.IsEnabled && !creationDone)
+            {
+                e.Cancel = true;
+                Notice.Show(window, "Creation is running. Finish or interrupt the creation command in its terminal before closing.");
+            }
+        };
         window.ShowDialog();
-    });
+    }
 }

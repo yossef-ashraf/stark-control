@@ -8,19 +8,21 @@
     <SolidColorBrush x:Key="BgCard" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="BgSurfaceSubtle" Color="#F4F4F5"/>
     <SolidColorBrush x:Key="BgHover" Color="#ECECEF"/>
-    <SolidColorBrush x:Key="BgSelected" Color="#FEF2F0"/>
+    <SolidColorBrush x:Key="BgSelected" Color="#FDF0EC"/>
 
     <SolidColorBrush x:Key="BorderSubtle" Color="#E6E6E9"/>
     <SolidColorBrush x:Key="BorderStrong" Color="#D4D4D8"/>
-    <SolidColorBrush x:Key="BorderAccent" Color="#E04F33"/>
+    <SolidColorBrush x:Key="BorderAccent" Color="#B83B1D"/>
 
     <SolidColorBrush x:Key="TextPrimary" Color="#18181B"/>
     <SolidColorBrush x:Key="TextSecondary" Color="#52525B"/>
-    <SolidColorBrush x:Key="TextMuted" Color="#8E8E93"/>
+    <SolidColorBrush x:Key="TextMuted" Color="#595963"/>
+    <SolidColorBrush x:Key="StatusGood" Color="#116442"/>
+    <SolidColorBrush x:Key="StatusBad" Color="#AA2424"/>
 
-    <SolidColorBrush x:Key="AccentBrush" Color="#E04F33"/>
-    <SolidColorBrush x:Key="AccentTextBrush" Color="#C8432A"/>
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#C8432A"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#B83B1D"/>
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#9A2F15"/>
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#9A2F15"/>
     <SolidColorBrush x:Key="SuccessBrush" Color="#059669"/>
     <SolidColorBrush x:Key="SuccessBgBrush" Color="#ECFDF5"/>
     <SolidColorBrush x:Key="DangerBrush" Color="#DC2626"/>
@@ -99,6 +101,27 @@
         <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="7" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Frame" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Frame" Property="Opacity" Value="0.86"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.40"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="Ghost" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">

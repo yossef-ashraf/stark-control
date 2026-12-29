@@ -28,7 +28,7 @@ sealed partial class Proxy
         {
             var host = context.Request.Host.Host;
             if ((names != null && !names.Contains(host)) || !routes.TryGetValue(host, out var p)) { context.Response.StatusCode = 404; return; }
-            if (p.Run?.Ready != true) { context.Response.StatusCode = 503; return; }
+            if (p.Run?.CanForward != true) { context.Response.StatusCode = 503; return; }
             var target = "http://127.0.0.1:" + p.Port;
             var headers = context.Request.Headers;
             // Translate only a same-origin browser request for this exact local route.

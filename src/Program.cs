@@ -13,7 +13,8 @@ class Program
             var preview = LoadTheme(new Application());
             var window = new Desktop(new Catalog(Path.Combine(Path.GetTempPath(), "StarkPreview-" + Guid.NewGuid() + ".json"))) { Title = "Stark Control Preview" };
             if (args[0] == "--check-ui") window.ContentRendered += window.VerifyPanels;
-            return preview.Run(window);
+            var code = preview.Run(window);
+            return Environment.ExitCode != 0 ? Environment.ExitCode : code;
         }
         if (args.Length == 3 && args[0] == "--check") return Check(args[1], args[2]).GetAwaiter().GetResult();
 #endif
@@ -23,7 +24,7 @@ class Program
         {
             using var signal = Activation.Listen();
             var app = LoadTheme(new Application());
-            var desktop = new Desktop(new Catalog(Path.Combine(Inventory.Home, "projects.json")));
+            var desktop = new Desktop(Catalog.Open(Path.Combine(Inventory.Home, "projects.json")));
             var listener = ThreadPool.RegisterWaitForSingleObject(signal, (_, _) =>
                 desktop.Dispatcher.InvokeAsync(desktop.Restore), null, Timeout.Infinite, false);
             try { return app.Run(desktop); }
@@ -70,6 +71,7 @@ class Program
                 if (!p.Run!.Ready) throw new Exception(p.State + " " + p.Run.Log);
             }
             await Wait(a); await Wait(b);
+            if (a.PreferredPort != taken || b.PreferredPort != taken || System.Text.Json.JsonSerializer.Deserialize<Project>(System.Text.Json.JsonSerializer.Serialize(a))!.Port != taken) throw new Exception("Preferred port overwritten");
             var checks = await EnvironmentChecks.Run(proxy, a, path, Wait, Fetch);
             if (a.Port == b.Port || a.Port == taken || b.Port == taken || a.Port == 0 || b.Port == 0) throw new Exception("Port collision");
             async Task<string> Fetch(string domain)
@@ -87,6 +89,9 @@ class Program
             var pending = a.Run!.StopAsync();
             if (!await a.Run.StopAsync() || !await pending || a.State != "Stopped") throw new Exception(a.Run.Log);
             if (!b.Run!.Ready || !(await Fetch(a.Domain)).StartsWith("503")) throw new Exception("Isolation");
+            proxy.Remove(a);
+            if (!(await Fetch(a.Domain)).StartsWith("404")) throw new Exception("Stale route");
+            proxy.Register(a);
             using var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, a.Port); probe.Start(); probe.Stop();
             a.Run = new Runner(a); a.Run.Start([a, b]); await Wait(a);
             if (!await a.Run.StopAsync()) throw new Exception(a.Run.Log);
@@ -106,6 +111,7 @@ class Program
                 if (!await pair.Run.StopAsync() || !b.Run.Ready) throw new Exception("Group isolation");
                 foreach (var port in ports)
                 {
+                    if (!pair.Run.Log.Contains($"Port {port} released.")) throw new IOException("Missing port release report");
                     using var released = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
                     released.Start();
                 }

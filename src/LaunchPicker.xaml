@@ -19,8 +19,8 @@
      <ControlTemplate.Triggers>
       <Trigger Property="IsChecked" Value="True">
        <Setter TargetName="Row" Property="Background" Value="#FFF3EC"/>
-       <Setter TargetName="Box" Property="Background" Value="#A45139"/>
-       <Setter TargetName="Box" Property="BorderBrush" Value="#A45139"/>
+       <Setter TargetName="Box" Property="Background" Value="#B83B1D"/>
+       <Setter TargetName="Box" Property="BorderBrush" Value="#B83B1D"/>
        <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
       </Trigger>
       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#F7EDE6"/></Trigger>
@@ -38,13 +38,13 @@
     <Image Source="Brand/mark.png" Width="40" Height="40" Margin="0,0,14,0" RenderOptions.BitmapScalingMode="HighQuality"/>
     <StackPanel>
      <TextBlock Text="{Binding Title,RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="SemiBold" FontSize="23"/>
-     <TextBlock Name="Subtitle" Foreground="#6D635C" TextWrapping="Wrap" Margin="0,2,0,0"/>
+     <TextBlock Name="Subtitle" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
     </StackPanel>
    </DockPanel>
    <DockPanel Name="Toolbar" Margin="0,22,0,0">
     <Button Name="ClearButton" DockPanel.Dock="Right" Content="Clear" Click="Clear" Margin="6,0,0,0"/>
     <Button Name="SelectButton" DockPanel.Dock="Right" Content="Select all" Click="SelectAll" Margin="10,0,0,0"/>
-    <Border CornerRadius="8" BorderBrush="#DED6CD" Background="White" BorderThickness="1" Padding="12,8">
+    <Border CornerRadius="8" BorderBrush="{DynamicResource BorderStrong}" Background="{DynamicResource BgCard}" BorderThickness="1" Padding="12,8">
      <DockPanel>
       <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" VerticalAlignment="Center" Foreground="#746861" Margin="0,0,10,0"/>
       <Grid><TextBlock Name="Placeholder" Text="Find a project or framework" Foreground="#837972" VerticalAlignment="Center"/>
@@ -60,7 +60,7 @@
     <Border Name="ReadyCard" CornerRadius="9" Background="White" BorderBrush="#E4DDD5" BorderThickness="1" Padding="0,5"><StackPanel Name="Ready"/></Border>
     <TextBlock Name="BlockedHeading" Margin="1,16,0,9" FontWeight="SemiBold" Foreground="#756357"/>
     <Border Name="BlockedCard" CornerRadius="9" Background="White" BorderBrush="#E4DDD5" BorderThickness="1" Padding="0,5"><StackPanel Name="Blocked"/></Border>
-    <TextBlock Name="NoResults" Text="No matching projects" Margin="0,40" HorizontalAlignment="Center" Foreground="#6D635C"/>
+    <TextBlock Name="NoResults" Text="No matching projects" Margin="0,40" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
    </StackPanel>
   </ScrollViewer>
   <Border Grid.Row="2" Background="#F4F0EB" BorderThickness="0,1,0,0" BorderBrush="#E3DCD4" Padding="26,16">

@@ -21,9 +21,9 @@ internal record Service(Project Package, string Script, string Label)
             child.Check();
             return new(child, script, label);
         }
-        if (root.Script == "dev" && root.Scripts.Contains("dev:web") && root.Scripts.Contains("dev:server") && Has("console-web") && Has("console-server"))
+        if (!root.UseRootScript && root.Script == "dev" && root.Scripts.Contains("dev:web") && root.Scripts.Contains("dev:server") && Has("console-web") && Has("console-server"))
             return [Child("console-web", "dev", "Web"), Child("console-server", "start:dev", "API")];
-        if (root.Script == "dev:frontend" && root.Scripts.Contains("dev:backend") && Has("apps/frontend") && Has("apps/backend"))
+        if (!root.UseRootScript && root.Script == "dev:frontend" && root.Scripts.Contains("dev:backend") && Has("apps/frontend") && Has("apps/backend"))
             return [Child("apps/frontend", "dev", "Web"), Child("apps/backend", "start:dev", "API")];
         return [new(root, root.Script, "App")];
     }
@@ -35,8 +35,8 @@ internal record Service(Project Package, string Script, string Label)
             taken.UnionWith(other.Run!.Reservations);
         foreach (var service in plan)
         {
-            int preferred = service == plan[0] ? root.Port : 4100;
-            if (service.IsApi)
+            int preferred = service == plan[0] ? root.PreferredPort : 4100;
+            if (service.IsApi && (service != plan[0] || preferred == 0))
             {
                 foreach (var name in new[] { ".env.local", ".env" })
                 {
@@ -55,7 +55,7 @@ internal record Service(Project Package, string Script, string Label)
             if (service.Port == 0) throw new Exception("No free port for " + service.Label);
             taken.Add(service.Port);
         }
-        root.Port = plan[0].Port;
+        root.BoundPort = plan[0].Port;
     }
 
     // Nest's listen(PORT) defaults to all interfaces. Restrict only the assigned
@@ -92,16 +92,22 @@ internal record Service(Project Package, string Script, string Label)
             env["NODE_OPTIONS"] = (options + " --require \"" + BindModule() + "\"").Trim();
         }
         if (plan.Length != 2) return;
-        if (this == plan[0])
+        if (this == plan[0] && Path.GetFileName(plan[0].Package.Folder) == "console-web")
         {
             string origin = "http://127.0.0.1:" + plan[1].Port;
-            env["CONSOLE_BACKEND_ORIGIN"] = origin;
-            env["CONSOLE_BACKEND_URL"] = origin;
-            env["NEXT_PUBLIC_CONSOLE_API_URL"] = "/console-api";
+            env.TryAdd("CONSOLE_BACKEND_ORIGIN", origin);
+            env.TryAdd("CONSOLE_BACKEND_URL", origin);
+            env.TryAdd("NEXT_PUBLIC_CONSOLE_API_URL", "/console-api");
         }
-        else
+        else if (this == plan[1] && !env.ContainsKey("CORS_ORIGINS"))
         {
-            env["CORS_ORIGINS"] = $"http://127.0.0.1:{root.Port},http://localhost:{root.Port},http://{root.BrowserAddress}";
+            var origins = new HashSet<string> { $"http://127.0.0.1:{root.Port}", $"http://localhost:{root.Port}" };
+            foreach (var name in root.Hostnames)
+            {
+                if (root.HttpPort > 0) origins.Add("http://" + name + (root.HttpPort == 80 ? "" : ":" + root.HttpPort));
+                if (root.HttpsPort > 0) origins.Add("https://" + name + ":" + root.HttpsPort);
+            }
+            env["CORS_ORIGINS"] = string.Join(",", origins);
         }
     }
 }

@@ -15,13 +15,19 @@ partial class Desktop
         var report = new List<string>();
         try
         {
+            LayoutNavigation(true, false);
+            if (SidebarColumn.Width.Value != 0 || NavigationToggle.Visibility != Visibility.Visible) throw new IOException("Compact navigation");
+            ToggleNavigation(this, new());
+            if (SidebarColumn.Width.Value != 216 || InspectorColumn.Width.Value != 0) throw new IOException("Open navigation");
+            LayoutNavigation(false, false);
             foreach (var name in new[] { "Runtime", "Databases", "Ports", "DNS & HTTPS", "Mail", "Settings", "Packages", "Diagnostics", "Backups" })
             {
                 SetPage(name);
-                await LoadCenter();
+                await centerLoad;
                 UpdateLayout();
                 if (Results.Children.Count == 0 || Results.Children.OfType<Border>().Any(r => (r.Tag as string)?.StartsWith("Check failed") == true)) throw new IOException("Check " + name);
                 CenterSearch.Text = "NoMatchingEntryForThisCheck";
+                if (name == "Ports" && portsGrid?.Items.Count != 0) throw new IOException("Port filter failed");
                 if (Results.Children.OfType<Border>().Any(r => r.Tag is string s && s.Length > 0 && r.Visibility == Visibility.Visible)) throw new IOException("Filter " + name);
                 CenterSearch.Clear(); report.Add(name + " passed");
             }
@@ -40,17 +46,26 @@ partial class Desktop
                 if (!actual.Contains(title)) throw new IOException("Unexpected dialog " + actual);
                 report.Add(title + " passed");
             }
+            if (Environment.GetEnvironmentVariable("STARK_UI_FORCE_FAILURE") == "1") throw new IOException("Intentional UI test failure");
             var original = AppSettings.Load();
             Appearance.Apply(new AppSettings { Theme = "Dark", Language = "ar" });
             SetPage("All");
             if (!Appearance.Dark || FlowDirection != FlowDirection.RightToLeft || Heading.Text != "التطبيقات") throw new IOException("Arabic dark switch");
+            var fixture = new Project { Name="UI fixture", Folder=System.IO.Path.GetTempPath(), Domain="fixture.test" };
+            if (fixture.DisplayState != "متوقف") throw new IOException("State localization");
+            var picker = new LaunchPicker(this, [fixture], true);
+            picker.Query.Text = "اختبار";
+            if (picker.Query.Foreground.ToString() == "#FFFFFFFF") throw new IOException("Invalid picker foreground");
+            picker.Close();
             CheckDialog(() => Overview(this, new RoutedEventArgs()), "لوحة التحكم");
             CheckDialog(() => Containers(this, new RoutedEventArgs()), "الحاويات");
             Appearance.Apply(new AppSettings { Theme = "Light", Language = "en" });
             SetPage("All");
+            if (fixture.DisplayState != "Stopped") throw new IOException("State language reset");
             if (Appearance.Dark || FlowDirection != FlowDirection.LeftToRight || Heading.Text != "Applications") throw new IOException("English light switch");
             report.Add("Arabic RTL / English LTR / Dark / Light passed");
-            CheckDialog(() => DriverTools(CreateProject, new RoutedEventArgs()), "Runtime drivers");
+            var tools = await Task.Run(Inventory.Scan);
+            CheckDialog(() => ShowDriverTools(tools, CreateProject), "Runtime drivers");
             CheckDialog(() => Containers(this, new RoutedEventArgs()), "Services");
             CheckDialog(() => Overview(this, new RoutedEventArgs()), "Dashboard");
             CheckDialog(() => Appearance.Choose(this, settings), "Appearance");
@@ -58,7 +73,7 @@ partial class Desktop
             Appearance.Apply(original);
             report.Add("PASS");
         }
-        catch (Exception ex) { report.Add(ex.Message); }
+        catch (Exception ex) { report.Add(ex.Message); Environment.ExitCode = 1; }
         File.WriteAllLines(System.IO.Path.Combine(AppContext.BaseDirectory, "check-ui.txt"), report);
         Close();
     }
@@ -67,6 +82,21 @@ partial class Desktop
     readonly Postgres postgres = new();
     readonly AppSettings settings = AppSettings.Load();
     Process? localPma;
+    readonly Job pmaJob = new();
+    Database? pmaTarget;
+    internal static bool LocalAdminOwned(Database requested, Database? selected, int pid, IEnumerable<Listener> listeners)
+    {
+        var rows = listeners.Where(x => x.Network == "TCP" && x.Port == 8081 &&
+            x.Address is "127.0.0.1:8081" or "0.0.0.0:8081").ToArray();
+        return selected == requested && pid > 0 && rows.Length == 1 && rows[0].Pid == pid &&
+            rows[0].Address == "127.0.0.1:8081";
+    }
+    internal static bool AdminContainer(string mapping, string env, int port)
+    {
+        var entries = env.Split('\n', StringSplitOptions.TrimEntries);
+        return mapping == "127.0.0.1:8081" && entries.Contains("PMA_PORT=" + port)
+            && entries.Contains("PMA_HOST=host.docker.internal");
+    }
     bool InCenter => page is not ("All" or "Live" or "Output");
     string centerSummary = "";
     int revision;
@@ -219,7 +249,7 @@ partial class Desktop
         var b = new Button { Content = label, Style = (Style)FindResource("Ghost"), Margin = new Thickness(0, 0, 4, 0), Padding = new Thickness(8, 3, 8, 3), FontSize = 12 };
         b.Click += async (_, _) =>
         {
-            if (changing) return;
+            if (changing) { Notice.Show(this, Local("Another operation is running. Wait for completion.", "في عملية شغالة. انتظر اكتمالها.")); return; }
             changing = true; b.IsEnabled = false;
             try { await action(); }
             catch (Exception ex) { Notice.Error(this, ex.Message); }
@@ -297,13 +327,13 @@ partial class Desktop
         if (border != null) b.BorderBrush = ColorOf(border);
         b.Click += async (_, _) =>
         {
-            if (changing) return;
+            if (changing) { Notice.Show(this, Local("Another operation is running. Wait for completion.", "في عملية شغالة. انتظر اكتمالها.")); return; }
             changing = true; b.IsEnabled = false; b.Content = "Working…";
             try { await action(); }
             catch (Exception ex) { Notice.Error(this, ex.Message); }
             finally
             {
-                changing = false; b.IsEnabled = true; b.Content = label;
+                changing = false; b.IsEnabled = true; b.Content = Appearance.T(label);
                 if (primary && !closing)
                 {
                     if (InCenter) await LoadCenter();
@@ -318,20 +348,23 @@ partial class Desktop
     void LinkButton(WrapPanel row, string label, string path) => ActionButton(row, label, () => { Shell(path); return Task.CompletedTask; });
     bool Confirm(string message) => Notice.Show(this, message, "Stark Control", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
 
+    int quickRevision;
     async Task LoadQuickServices()
     {
         if (QuickServices == null || closing) return;
+        int load = ++quickRevision;
         try
         {
             var instances = Inventory.Databases().Where(d => d.Supported).ToList();
             var ports = await Listener.Read();
-            if (closing) return;
+            if (closing || load != quickRevision) return;
             QuickServices.Children.Clear();
+            QuickServices.ToolTip = DateTime.Now.ToString("T");
             foreach (var db in instances)
             {
-                var listener = ports.FirstOrDefault(r => r.Port == db.Port && r.Network == "TCP" && r.Address.StartsWith("127.0.0.1:")) ?? ports.FirstOrDefault(r => r.Port == db.Port && r.Network == "TCP");
+                var listener = Postgres.Endpoint(db, ports);
                 bool running = Postgres.MatchesEngine(db, listener);
-                bool busy = listener != null;
+                bool busy = ports.Any(r => r.Network == "TCP" && r.Port == db.Port);
                 var pill = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                 pill.Children.Add(new Ellipse { Width = 8, Height = 8, Margin = new Thickness(0, 0, 7, 0), Fill = ColorOf(running ? "#23704F" : busy ? "#B86B52" : "#B5ABA2") });
                 var label = db.Type switch { "postgresql" => "PostgreSQL", "mysql" => "MySQL", "redis" => "Redis", _ => db.Type };
@@ -344,13 +377,13 @@ partial class Desktop
                     Padding = new Thickness(9, 2, 9, 2),
                     Margin = new Thickness(0, 0, 4, 0),
                     FontSize = 11.5,
-                    IsEnabled = running || !busy
+                    IsEnabled = running ? db.Available(db.StopClient) && (postgres.Owned(db, listener!) || db.ValidPostgres) : !busy && !postgres.Starting(db)
                 };
                 if (!running && !busy) { toggle.Background = new SolidColorBrush(Color.FromRgb(0x1F, 0x6E, 0x4A)); toggle.Foreground = Brushes.White; toggle.BorderBrush = new SolidColorBrush(Color.FromRgb(0x1B, 0x5E, 0x3F)); }
                 else if (running) { toggle.Background = ColorOf("#FCECEB"); toggle.Foreground = ColorOf("#B13932"); toggle.BorderBrush = ColorOf("#EFC5C2"); }
                 toggle.Click += async (_, _) =>
                 {
-                    if (changing) return;
+                    if (changing) { Notice.Show(this, Local("Another operation is running. Wait for completion.", "في عملية شغالة. انتظر اكتمالها.")); return; }
                     changing = true; toggle.IsEnabled = false; toggle.Content = "…";
                     try
                     {
@@ -394,9 +427,9 @@ partial class Desktop
                 else { mBtn.Background = ColorOf("#FCECEB"); mBtn.Foreground = ColorOf("#B13932"); mBtn.BorderBrush = ColorOf("#EFC5C2"); }
                 mBtn.Click += async (_, _) =>
                 {
-                    if (changing) return;
+                    if (changing) { Notice.Show(this, Local("Another operation is running. Wait for completion.", "في عملية شغالة. انتظر اكتمالها.")); return; }
                     changing = true; mBtn.IsEnabled = false; mBtn.Content = "…";
-                    try { if (mail.Active) mail.Dispose(); else await mail.Start(); }
+                    try { if (mail.Active) StopMail(); else await mail.Start(); }
                     catch (Exception ex) { Notice.Error(this, ex.Message); }
                     finally { changing = false; await LoadQuickServices(); if (page == "Mail") await LoadCenter(); }
                 };
@@ -422,7 +455,13 @@ partial class Desktop
             QuickServicesBorder.Visibility = !InCenter && QuickServices.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Appearance.Refresh(QuickServices);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            if (closing || load != quickRevision) return;
+            QuickServices.Children.Clear();
+            QuickServices.Children.Add(new TextBlock { Text = "Service refresh failed. Retry.", ToolTip = ex.Message });
+            QuickServicesBorder.Visibility = InCenter ? Visibility.Collapsed : Visibility.Visible;
+        }
     }
 
     async Task LoadCenter()
@@ -482,10 +521,11 @@ partial class Desktop
                     centerSummary = "Local configuration snapshots · database files and private keys excluded";
                     var snapRow = ServiceCard("BAK", "#F2E6DA", "#81582C", "Configuration Snapshot", "Backs up project catalog, default runtimes, hosts, DBngin inventory & Herd settings.", null, [], "Save configuration snapshot");
                     ActionButton(snapRow, "Create snapshot", async () => { await Task.Run(Inventory.Backup); }, true);
-                    SectionHeader("Saved Snapshots");
+                    SectionHeader("Configuration, database dumps and editor originals · catalog restore only");
                     foreach (var dir in Inventory.Folders(System.IO.Path.Combine(Inventory.Home, "Backups")).OrderDescending())
                     {
                         var files = Directory.GetFiles(dir).Select(System.IO.Path.GetFileName).ToArray();
+                        SectionHeader(files.Contains("projects.json") ? "Catalog snapshot" : files.Any(f => f!.EndsWith(".dump")) ? "Database dump" : files.Any(f => f!.EndsWith(".bak")) ? "Editor original" : "Other files");
                         var row = ServiceCard("ZIP", "#EEE8E0", "#57504A", System.IO.Path.GetFileName(dir), string.Join("  ·  ", files), dir, [Pill(files.Length + " files", "#F3EFE9", "#655B53")], System.IO.Path.GetFileName(dir) + " " + string.Join(" ", files));
                         LinkButton(row, "Folder", dir);
                         if (File.Exists(System.IO.Path.Combine(dir, "projects.json"))) ActionButton(row, "Restore catalog", () => { RestoreCatalog(dir); return Task.CompletedTask; }, true);
@@ -493,6 +533,8 @@ partial class Desktop
                     break;
                 case "Diagnostics":
                     centerSummary = "Read-only system health · key local ports, project launch checks & Herd links";
+                    foreach (var error in proxyErrors) Row("Proxy", error);
+                    foreach (var project in catalog.Items) Row(project.Domain, project.ResolutionNote);
                     SectionHeader("Key Local Ports");
                     foreach (var port in new[] { 53, 80, 443, 1025, 3000, 3306, 5423, 5432, 6379, 8025 })
                     {
@@ -527,6 +569,8 @@ partial class Desktop
         centerSummary = Local("Appearance, language, system health, snapshots & package downloads", "المظهر واللغة وحالة النظام والنسخ الاحتياطية وتحميل الحزم");
 
         // Inline Herd-style Appearance card (instant live switching — zero popup!)
+        Row("Active data directory", Inventory.Home);
+        if (settings.ReadError != null) Row("Settings recovery", settings.ReadError);
         var appearanceBox = new StackPanel();
         appearanceBox.Children.Add(new TextBlock { Text = Local("Appearance & Language", "المظهر واللغة"), FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 12) });
 
@@ -538,7 +582,7 @@ partial class Desktop
         {
             var b = new Button { Content = opt, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 6, 0) };
             if (settings.Theme.Equals(opt, StringComparison.OrdinalIgnoreCase)) b.Style = (Style)FindResource("Primary");
-            b.Click += (_, _) => { settings.Theme = opt; settings.Save(); Appearance.Apply(settings); };
+            b.Click += (_, _) => Safe(() => { var old = settings.Theme; settings.Theme = opt; try { settings.Save(); } catch { settings.Theme = old; throw; } Appearance.Apply(settings); });
             themeBtns.Children.Add(b);
         }
         themeBlock.Children.Add(themeBtns);
@@ -551,7 +595,7 @@ partial class Desktop
         {
             var b = new Button { Content = label, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 6, 0) };
             if (settings.Language.Equals(code, StringComparison.OrdinalIgnoreCase)) b.Style = (Style)FindResource("Primary");
-            b.Click += (_, _) => { settings.Language = code; settings.Save(); Appearance.Apply(settings); };
+            b.Click += (_, _) => Safe(() => { var old = settings.Language; settings.Language = code; try { settings.Save(); } catch { settings.Language = old; throw; } Appearance.Apply(settings); });
             langBtns.Children.Add(b);
         }
         langBlock.Children.Add(langBtns);
@@ -564,7 +608,7 @@ partial class Desktop
         {
             var b = new Button { Content = label, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 0) };
             if (settings.MinimizeToTray == toTray) b.Style = (Style)FindResource("Primary");
-            b.Click += (_, _) => { settings.MinimizeToTray = toTray; settings.Save(); _ = LoadCenter(); };
+            b.Click += (_, _) => Safe(() => { var old = settings.MinimizeToTray; settings.MinimizeToTray = toTray; try { settings.Save(); } catch { settings.MinimizeToTray = old; throw; } _ = LoadCenter(); });
             trayBtns.Children.Add(b);
         }
         trayBlock.Children.Add(trayBtns);
@@ -576,7 +620,7 @@ partial class Desktop
         var diag = ServiceCard("DX", "#E1ECF8", "#2B5E9E", "Diagnostics", Local("Check key local ports, project launch readiness, and Herd links.", "فحص المنافذ المحلية وجاهزية المشاريع وروابط Herd."), null, [], "Diagnostics");
         ActionButton(diag, "Open", () => { SetPage("Diagnostics"); return Task.CompletedTask; });
 
-        var bak = ServiceCard("BK", "#FBF0DF", "#D97706", "Backups", Local("Create and restore snapshots of your project catalog, settings, and hosts.", "إنشاء واستعادة نسخ احتياطية من المشاريع والإعدادات وملف hosts."), null, [], "Backups");
+        var bak = ServiceCard("BK", "#FBF0DF", "#D97706", "Backups", Local("Snapshot settings and hosts. Only the project catalog can be restored here.", "نسخ الإعدادات وملف hosts. الاستعادة هنا لقائمة المشاريع فقط."), null, [], "Backups");
         ActionButton(bak, "Open", () => { SetPage("Backups"); return Task.CompletedTask; });
 
         var pkg = ServiceCard("PK", "#ECFDF5", "#059669", "Packages", Local("Official download links for PHP, Node.js, Go, Rust, Python, TablePlus & Mailpit.", "روابط التحميل الرسمية لأدوات PHP وNode.js وGo وRust وPython وTablePlus وMailpit."), null, [], "Packages");
@@ -589,7 +633,7 @@ partial class Desktop
     void RenderDatabasesPage(List<Listener> ports)
     {
         var instances = Inventory.Databases();
-        int runningCount = instances.Count(db => Postgres.MatchesEngine(db, ports.FirstOrDefault(r => r.Port == db.Port && r.Network == "TCP")));
+        int runningCount = instances.Count(db => Postgres.MatchesEngine(db, Postgres.Endpoint(db, ports)));
         bool hasTp = Inventory.TablePlusPath() != null;
         centerSummary = $"{runningCount} of {instances.Count} database services running · {(hasTp ? "TablePlus ready" : "TablePlus not detected")}";
 
@@ -613,16 +657,16 @@ partial class Desktop
             ActionButton(bannerBtns, "Start All", async () =>
             {
                 if (!Confirm($"Start {stopped.Count} stopped database service(s)? Close DBngin first.")) return;
-                foreach (var db in stopped) await postgres.Start(db);
+                Notice.Show(this, await Postgres.Batch(stopped, postgres.Start));
             }, true, "#23704F", "#FFFFFF", "#1E6245");
         }
-        var active = instances.Where(db => db.Supported && Postgres.MatchesEngine(db, ports.FirstOrDefault(r => r.Port == db.Port && r.Network == "TCP"))).ToList();
+        var active = instances.Where(db => db.Supported && Postgres.MatchesEngine(db, Postgres.Endpoint(db, ports))).ToList();
         if (active.Count > 0)
         {
             ActionButton(bannerBtns, "Stop All", async () =>
             {
                 if (!Confirm($"Gracefully stop {active.Count} running database service(s)?")) return;
-                foreach (var db in active) await postgres.Stop(db, allowVerifiedExternal: true);
+                Notice.Show(this, await Postgres.Batch(active, db => postgres.Stop(db, allowVerifiedExternal: true)));
             }, true, "#FCECEB", "#B13932", "#EFC5C2");
         }
         BannerCard(banner);
@@ -655,16 +699,16 @@ partial class Desktop
             var boxStack = new StackPanel { Margin = new Thickness(0, 0, 16, 4), Width = 245 };
             boxStack.Children.Add(new TextBlock { Text = lang, FontSize = 11.5, FontWeight = FontWeights.Bold, Foreground = ColorOf("#776358"), Margin = new Thickness(0, 0, 0, 4) });
             var combo = new ComboBox { Padding = new Thickness(8, 5, 8, 5) };
-            var items = matches.Select(m => m.Display).ToList();
+            var items = matches.Select(m => m.Display + " · " + m.Path).Prepend("System / automatic").ToList();
             combo.ItemsSource = items;
             var cur = settings.GetDefault(lang);
             int idx = matches.FindIndex(m => m.Path.Equals(cur, StringComparison.OrdinalIgnoreCase));
-            combo.SelectedIndex = idx >= 0 ? idx : 0;
+            combo.SelectedIndex = idx + 1;
             combo.SelectionChanged += (_, _) =>
             {
-                if (combo.SelectedIndex >= 0 && combo.SelectedIndex < matches.Count)
+                if (combo.SelectedIndex >= 0 && combo.SelectedIndex <= matches.Count)
                 {
-                    settings.SetDefault(lang, matches[combo.SelectedIndex].Path);
+                    Safe(() => settings.SetDefault(lang, combo.SelectedIndex == 0 ? "" : matches[combo.SelectedIndex - 1].Path));
                     _ = LoadCenter();
                 }
             };
@@ -706,7 +750,7 @@ partial class Desktop
         {
             var matched = tools.Where(t => names.Contains(t.Name))
                 .OrderBy(t => Array.IndexOf(names, t.Name))
-                .ThenByDescending(t => t.Version, StringComparer.OrdinalIgnoreCase)
+                .ThenByDescending(t => Inventory.VersionKey(t.Version))
                 .ToList();
             if (matched.Count == 0) continue;
             SectionHeader(header);
@@ -788,7 +832,8 @@ partial class Desktop
     async Task RenderDnsHttpsPage(int token)
     {
         bool caTrusted = LocalCa.IsTrusted();
-        centerSummary = caTrusted ? "Local Dev CA trusted · HTTPS certificates are trusted by Chrome & Edge" : "Loopback routing · install Local Dev CA for trusted HTTPS or use self-signed preview";
+        centerSummary = proxy.NeedsRefresh(catalog.Items) ? "Domains changed or certificate expired. Disable and enable HTTPS to refresh."
+            : proxy.Certificate == null ? "HTTPS disabled" : caTrusted && proxy.TrustedTls ? "Active local CA certificate" : "Active certificate is not trusted. Review CA and restart HTTPS.";
 
         var banner = new StackPanel();
         var topRow = new DockPanel();
@@ -799,7 +844,7 @@ partial class Desktop
         var titleRow = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
         titleRow.Children.Add(new TextBlock { Text = "Local DNS & HTTPS", FontSize = 15, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
         titleRow.Children.Add(Pill(network, "#E6F4EC", "#1F6E4A", "#1F6E4A"));
-        titleRow.Children.Add(Pill(caTrusted ? "CA Trusted ✓" : "CA Not Installed", caTrusted ? "#E6F4EC" : "#FBF0DF", caTrusted ? "#1F6E4A" : "#9A5B13"));
+        titleRow.Children.Add(Pill(caTrusted ? "CA Trusted ✓" : LocalCa.HasFiles ? "CA requires review" : "CA Not Installed", caTrusted ? "#E6F4EC" : "#FBF0DF", caTrusted ? "#1F6E4A" : "#9A5B13"));
         if (proxy.Certificate != null)
             titleRow.Children.Add(Pill($"HTTPS :{proxy.SecurePort}", "#E1ECF8", "#2B5E9E", "#2B5E9E"));
         topRow.Children.Add(titleRow);
@@ -814,12 +859,20 @@ partial class Desktop
             Margin = new Thickness(0, 6, 0, 0)
         });
 
+        if (proxy.NeedsRefresh(catalog.Items)) banner.Children.Add(new TextBlock { Text = centerSummary, TextWrapping = TextWrapping.Wrap });
         if (proxy.Certificate == null)
             ActionButton(btns, "Enable HTTPS", () => proxy.EnableTls(Enumerable.Range(18443, 20).First(p => !Inventory.PortBusy(p)), catalog.Items), true, "#1F6E4A", "#FFFFFF", "#1B5E3F");
         else
             ActionButton(btns, "Disable HTTPS", proxy.DisableTls, true, "#FCECEB", "#B13932", "#EFC5C2");
 
-        if (!caTrusted)
+        if (LocalCa.LegacyKey)
+            ActionButton(btns, "Protect legacy CA key", () =>
+            {
+                if (Confirm("Protect the existing CA key for this Windows account? The old PFX will be removed after verification. Trust settings stay unchanged."))
+                    LocalCa.ProtectLegacyKey();
+                return Task.CompletedTask;
+            }, true);
+        if (!LocalCa.HasFiles)
         {
             ActionButton(btns, "Trust Local CA", () =>
             {
@@ -835,6 +888,7 @@ partial class Desktop
         {
             ActionButton(btns, "Remove Local CA", () =>
             {
+                if (proxy.Certificate != null) throw new IOException("Disable HTTPS first.");
                 if (Confirm("Remove 'Stark Control Local CA' from your CurrentUser Trusted Root store and delete local CA keys?"))
                     LocalCa.Remove();
                 return Task.CompletedTask;
@@ -844,11 +898,12 @@ partial class Desktop
         ActionButton(btns, "Sync hosts", async () =>
         {
             var domains = catalog.Items.SelectMany(s => s.Domains).Distinct().OrderBy(x => x).ToList();
-            if (domains.Count == 0) throw new IOException("Register projects first.");
-            if (Confirm("Back up hosts and sync these local .test entries to 127.0.0.1?\nWindows may ask for Administrator approval.\n\n" + string.Join("\n", domains.Select(d => "127.0.0.1 " + d))))
+            var plan = LocalCa.PlanHosts(File.ReadAllBytes(Inventory.Hosts), domains);
+            if (plan.Before.SequenceEqual(plan.After)) { Notice.Show(this, "Hosts already synchronized."); return; }
+            if (Confirm("Back up hosts and apply these changes? Windows may request elevation.\n" + plan.Preview))
             {
-                await LocalCa.SyncHosts(catalog.Items);
-                await Task.WhenAll(catalog.Items.Select(ResolveAddress));
+                await LocalCa.SyncHosts(plan);
+                await RefreshAddresses();
                 Notice.Show(this, "Synced " + domains.Count + " .test domain(s) to hosts.", "Stark Control");
             }
         }, true, "#FFFFFF", "#2F2925", "#DDD5CA");
@@ -880,6 +935,7 @@ partial class Desktop
         }
     }
 
+    void StopMail() { if (Confirm("Stop Mailpit and clear the temporary inbox?")) mail.Dispose(); }
     async Task RenderMailPage(int token)
     {
         centerSummary = "Local SMTP mail catcher (Mailpit) · loopback only · stopping clears temporary inbox";
@@ -891,14 +947,14 @@ partial class Desktop
         var capture = ServiceCard("MP", "#F3E5F5", "#6A3287", "Mailpit Local Inbox", mail.Ready ? mail.Url : LocalMail.Binary, LocalMail.Binary, pills, "Mailpit " + mail.Url, mail.Ready);
         if (mail.Active)
         {
-            ActionButton(capture, "Stop", () => { if (Confirm("Stop Mailpit and clear the temporary inbox?")) mail.Dispose(); return Task.CompletedTask; }, true, "#FCECEB", "#B13932", "#EFC5C2");
+            ActionButton(capture, "Stop", () => { StopMail(); return Task.CompletedTask; }, true, "#FCECEB", "#B13932", "#EFC5C2");
             if (!mail.Ready) return;
             LinkButton(capture, "Open Inbox ↗", mail.Url);
             ActionButton(capture, "Send Test", mail.Test, true);
             ActionButton(capture, "Copy .env", () => { Clipboard.SetText("MAIL_HOST=127.0.0.1\nMAIL_PORT=" + mail.Smtp); return Task.CompletedTask; });
             var subjects = await mail.Inbox();
             if (token != revision) return;
-            SectionHeader($"Captured Messages ({subjects.Length})");
+            SectionHeader($"Recent Messages ({subjects.Length}, up to 50)");
             if (subjects.Length == 0) ServiceCard("✉", "#F3EFE9", "#796F67", "Inbox is empty", $"Point your app SMTP to 127.0.0.1:{mail.Smtp} or click Send Test.", null, [], "Inbox empty");
             foreach (var s in subjects) ServiceCard("✉", "#F3E5F5", "#6A3287", s, "Captured locally via Mailpit", null, [Pill("Local", "#F3EFE9", "#655B53")], s);
         }
@@ -926,21 +982,10 @@ partial class Desktop
         panel.Children.Add(apply);
         apply.Click += (_, _) => Safe(() =>
         {
-            if (combo.SelectedItem is not Project p) return;
-            if (p.State is "Running" or "Starting" or "Stopping" or "Stop failed") throw new IOException("Stop " + p.Name + " before changing its runtime.");
-            if (tool.Name == "Node.js") p.NodeFolder = System.IO.Path.GetDirectoryName(tool.Path) ?? "";
-            else
-            {
-                if (tool.Name == "Ruby" && p.Runtime != "Ruby") throw new IOException("Select a Ruby project.");
-                if (tool.Name == "PHP" && p.Runtime != "PHP") p.Framework = File.Exists(System.IO.Path.Combine(p.Folder, "artisan")) ? "Laravel" : "PHP";
-                else if (tool.Name is "Nginx" or "Apache" or "Caddy") p.Framework = "Static";
-                else if (tool.Name == "Python" && p.Runtime != tool.Name) p.Framework = "Django";
-                else if (tool.Name is "Go" or "Rust" && p.Runtime != tool.Name) p.Framework = tool.Name;
-                p.RuntimePath = tool.Path;
-                if (p.Native) p.Script = "serve";
-            }
-            p.Check();
-            catalog.Save();
+            if (combo.SelectedItem is not Project original) return;
+            var p = catalog.Assign(original, tool);
+            proxy.Remove(original);
+            _ = ResolveAddress(p);
             dialog.DialogResult = true;
             Refresh(p);
             Notice.Show(this, $"Assigned {tool.Display} to {p.Name}.", "Stark Control");
@@ -948,24 +993,31 @@ partial class Desktop
         dialog.ShowDialog();
     }
 
+    async Task RefreshAddresses()
+    {
+        await Task.WhenAll(catalog.Items.Select(p => p.SelectAddress(proxyPort)));
+        if (!closing) Refresh(Selected);
+    }
     void RestoreCatalog(string dir)
     {
         if (catalog.Items.Any(p => p.Run?.Reservations.Any() == true)) throw new IOException("Stop projects first.");
         var next = new Catalog(System.IO.Path.Combine(dir, "projects.json")).Items;
+        if (next.Select(p => System.IO.Path.GetFullPath(p.Folder)).Distinct(StringComparer.OrdinalIgnoreCase).Count() != next.Count) throw new IOException("Duplicate project folders.");
+        foreach (var p in next) p.RepairLegacyChoice();
         if (next.SelectMany(p => p.Domains).Distinct().Count() != next.Sum(p => 1 + p.Aliases.Length) || next.Any(p => !p.ValidDomains || !System.IO.Path.IsPathFullyQualified(p.Folder))) throw new IOException("Invalid catalog.");
         if (!Confirm("Replace the project list with " + next.Count + " entries? A snapshot will be saved first. No projects will start.")) return;
         Inventory.Backup(); var previous = catalog.Items;
         catalog.Items = next;
         try { catalog.Save(); } catch { catalog.Items = previous; throw; }
         foreach (var p in previous) proxy.Remove(p);
-        Refresh(); foreach (var p in next) _ = ResolveAddress(p);
+        Discover(RefreshAddresses);
     }
 
     void DatabaseRow(Database db, List<Listener> ports)
     {
-        var listener = ports.FirstOrDefault(r => r.Port == db.Port && r.Network == "TCP" && r.Address.StartsWith("127.0.0.1:")) ?? ports.FirstOrDefault(r => r.Port == db.Port && r.Network == "TCP");
+        var listener = Postgres.Endpoint(db, ports);
         bool verified = Postgres.MatchesEngine(db, listener);
-        bool busy = listener != null;
+        bool busy = ports.Any(r => r.Network == "TCP" && r.Port == db.Port);
 
         var (code, bg, fg, engineLabel) = db.Type switch
         {
@@ -979,7 +1031,7 @@ partial class Desktop
         {
             Pill($"{engineLabel} {db.Version}", bg, fg),
             Pill($":{db.Port}", "#F3EFE9", "#413933"),
-            Pill(verified ? $"Running · PID {listener!.Pid}" : busy ? $"Busy · {listener!.Owner}" : "Stopped",
+            Pill(verified ? $"Running · PID {listener!.Pid}" : busy ? $"Busy · {listener?.Owner ?? "different interface or conflict"}" : "Stopped",
                 verified ? "#E3F2E8" : busy ? "#F8EAD8" : "#F3EFE9",
                 verified ? "#23704F" : busy ? "#9A5B13" : "#796F67",
                 verified ? "#23704F" : busy ? "#B86B52" : "#B5ABA2")
@@ -987,11 +1039,12 @@ partial class Desktop
 
         var (row, footer) = ServiceCardWithFooter(code, bg, fg, db.Name, db.ConnectionUri, db.DBPath, pills, $"{db.Name} {db.Type} {db.Version} {db.Port} {db.ConnectionUri}", verified);
 
-        if (db.Supported && !busy)
+        if (postgres.Starting(db) && !verified) pills.Add(Pill("Startup pending", "#F8EAD8", "#9A5B13"));
+        if (db.Supported && !busy && !postgres.Starting(db))
         {
             ActionButton(row, "▶ Start", async () => { await postgres.Start(db); }, true, "#1F6E4A", "#FFFFFF", "#1B5E3F");
         }
-        if (db.Supported && verified)
+        if (db.Supported && verified && db.Available(db.StopClient) && (postgres.Owned(db, listener!) || db.ValidPostgres))
         {
             ActionButton(row, "■ Stop", async () =>
             {
@@ -1000,8 +1053,8 @@ partial class Desktop
             }, true, "#FCECEB", "#B13932", "#EFC5C2");
             ActionButton(row, "↻", async () =>
             {
-                await postgres.Stop(db, allowVerifiedExternal: true);
-                await postgres.Start(db);
+                await Postgres.Restart(Confirm($"Restart {db.Name} on {db.Address}? Active connections will close."),
+                    () => postgres.Stop(db, allowVerifiedExternal: true), () => postgres.Start(db));
             }, true, "#FFFFFF", "#2F2925", "#DDD5CA").ToolTip = "Restart " + db.Name;
         }
 
@@ -1013,7 +1066,10 @@ partial class Desktop
                 ActionButton(row, "phpMyAdmin ↗", async () => await OpenPhpMyAdmin(db), false, "#E1ECF8", "#2B5E9E", "#BFD7F2");
             }
             var cliLabel = db.Type switch { "postgresql" => "psql", "mysql" => "mysql", "redis" => "redis-cli", _ => "CLI" };
-            ActionButton(row, cliLabel, () => { Commands.OpenDatabaseCli(db); return Task.CompletedTask; });
+            if (db.Available(cliLabel)) ActionButton(row, cliLabel, () => { Commands.OpenDatabaseCli(db); return Task.CompletedTask; });
+            else footer.Children.Add(new TextBlock { Text = "Missing " + cliLabel });
+            if (!db.Available(db.StopClient)) footer.Children.Add(new TextBlock { Text = "Missing " + db.StopClient });
+            else if (!db.ValidPostgres && !postgres.Owned(db, listener!)) footer.Children.Add(new TextBlock { Text = "External service. Stop in original manager." });
         }
 
         GhostAction(footer, "Copy URL", () => { Clipboard.SetText(db.ConnectionUri); return Task.CompletedTask; });
@@ -1021,9 +1077,16 @@ partial class Desktop
         if (Directory.Exists(db.DBPath) && Inventory.Inside(db.DBPath, Inventory.DB)) GhostAction(footer, "Data folder", () => { Shell(db.DBPath); return Task.CompletedTask; });
 
         if (!db.ValidPostgres || !verified) return;
+        if (!db.Available("psql","pg_dump","pg_restore","createdb"))
+        {
+            footer.Children.Add(new TextBlock { Text = "Missing " + string.Join(", ", new[]{"psql","pg_dump","pg_restore","createdb"}.Where(t => !db.Available(t))) });
+            return;
+        }
+        int fixedControls = 0;
         GhostAction(footer, "Databases", async () =>
         {
             var names = await Postgres.List(db);
+            while (footer.Children.Count > fixedControls) footer.Children.RemoveAt(fixedControls);
             var list = new ComboBox { ItemsSource = names.Split('\n').Select(s => s.Trim()).ToArray(), MinWidth = 140, SelectedIndex = 0, Margin = new Thickness(6, 0, 4, 0) };
             footer.Children.Add(list);
             GhostAction(footer, "Back up", async () => { if (Confirm("Save a private local dump of " + list.Text + "?")) Shell(await Postgres.Dump(db, list.Text)); });
@@ -1035,14 +1098,54 @@ partial class Desktop
             var restored = await Postgres.Restore(db, select.FileName);
             Notice.Show(this, "Restored to " + restored, "PostgreSQL");
         });
+        fixedControls = footer.Children.Count;
     }
 
     async Task OpenPhpMyAdmin(Database db)
     {
         const int pmaPort = 8081;
+        async Task CheckDocker(string id)
+        {
+            var mapping = await ContainerEngine.Invoke(["port", id, "80/tcp"]);
+            var env = await ContainerEngine.Invoke(["inspect", "--format", "{{range .Config.Env}}{{println .}}{{end}}", id]);
+            if (!AdminContainer(mapping, env, db.Port)) throw new IOException("Container must map 127.0.0.1:8081 and target " + db.Address);
+        }
+        async Task VerifyOwner(bool docker)
+        {
+            if (docker)
+                await CheckDocker(await ContainerEngine.Owned("stark-phpmyadmin", default));
+            else if (localPma is not { HasExited: false } || !pmaJob.Owns(pmaPort) ||
+                !LocalAdminOwned(db, pmaTarget, localPma.Id, await Listener.Read()))
+                throw new IOException("Port 8081 is not owned by the selected phpMyAdmin session.");
+        }
+        async Task OpenVerified(bool docker)
+        {
+            if (!docker && !Confirm($"Selected MySQL: {db.Address}. Local PHP uses its own server configuration. Confirm that you will select this address in phpMyAdmin.")) return;
+            using var client = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(2) };
+            const string url = "http://127.0.0.1:8081/";
+            for (int i = 0; i < 40 && !closing; i++)
+            {
+                if (!docker && localPma is { HasExited: true }) throw new IOException("PHP exited with code " + localPma.ExitCode);
+                if (!Inventory.PortBusy(pmaPort)) { await Task.Delay(300); continue; }
+                await VerifyOwner(docker);
+                try {
+                    using var response = await client.GetAsync(url);
+                    if (response.IsSuccessStatusCode && (await response.Content.ReadAsStringAsync()).Contains("phpMyAdmin", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await VerifyOwner(docker);
+                        if (!closing) Shell(url);
+                        return;
+                    }
+                }
+                catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException) { }
+                await Task.Delay(300);
+            }
+            throw new IOException("phpMyAdmin did not become ready.");
+        }
         if (Inventory.PortBusy(pmaPort))
         {
-            Shell($"http://127.0.0.1:{pmaPort}/");
+            if (localPma is not { HasExited: false } && Runner.Find("docker.exe") == null) throw new IOException("Port 8081 is already in use.");
+            await OpenVerified(localPma is not { HasExited: false });
             return;
         }
 
@@ -1050,29 +1153,43 @@ partial class Desktop
         string localDir = settings.PhpMyAdminPath;
         if (string.IsNullOrWhiteSpace(localDir) || !File.Exists(System.IO.Path.Combine(localDir, "index.php")))
         {
-            localDir = catalog.Items.FirstOrDefault(p =>
+            var matches = catalog.Items.Where(p =>
                 p.Name.Contains("phpmyadmin", StringComparison.OrdinalIgnoreCase) &&
-                File.Exists(System.IO.Path.Combine(p.Folder, "index.php")))?.Folder ?? "";
+                File.Exists(System.IO.Path.Combine(p.Folder, "index.php"))).ToList();
+            if (matches.Count > 0 || !string.IsNullOrWhiteSpace(localDir))
+            {
+                if (!Confirm("Choose a trusted local phpMyAdmin installation? Cancel this action to use Docker.")) localDir = "";
+                else
+                {
+                    localDir = Pick() ?? "";
+                    if (localDir == "") return;
+                    if (!File.Exists(System.IO.Path.Combine(localDir, "index.php"))) throw new IOException("Missing index.php.");
+                }
+            }
         }
         if (!string.IsNullOrWhiteSpace(localDir) && File.Exists(System.IO.Path.Combine(localDir, "index.php")))
         {
+            if (!Confirm($"Serve phpMyAdmin from {localDir}? Verify that its configuration points to {db.Address}.")) return;
+            if (localDir != settings.PhpMyAdminPath) { settings.PhpMyAdminPath = localDir; settings.Save(); }
             var php = settings.GetDefault("PHP");
             if (string.IsNullOrEmpty(php) || !File.Exists(php))
-                php = Inventory.Scan().FirstOrDefault(t => t.Name == "PHP")?.Path ?? "";
+                php = (await Task.Run(Inventory.Scan)).FirstOrDefault(t => t.Name == "PHP")?.Path ?? "";
             if (string.IsNullOrEmpty(php))
                 throw new IOException("PHP executable not found. Configure PHP in Runtimes.");
             if (localPma is { HasExited: false })
             {
-                Shell($"http://127.0.0.1:{pmaPort}/");
+                await OpenVerified(false);
                 return;
             }
             var si = Commands.Info(php, "-S", $"127.0.0.1:{pmaPort}", "-t", localDir);
             si.WorkingDirectory = localDir;
             si.CreateNoWindow = true;
-            localPma = Process.Start(si);
-            for (int i = 0; i < 30 && !Inventory.PortBusy(pmaPort); i++) await Task.Delay(150);
-            if (!Inventory.PortBusy(pmaPort)) throw new IOException("Local phpMyAdmin server failed to start on :" + pmaPort);
-            Shell($"http://127.0.0.1:{pmaPort}/");
+            localPma?.Dispose();
+            localPma = Process.Start(si) ?? throw new IOException("PHP could not start.");
+            try { pmaJob.Attach(localPma); }
+            catch { if (!localPma.HasExited) localPma.Kill(); throw; }
+            pmaTarget = db;
+            await OpenVerified(false);
             return;
         }
 
@@ -1082,17 +1199,21 @@ partial class Desktop
             var state = await ContainerEngine.Invoke(["inspect", "--format", "{{.State.Status}}", "stark-phpmyadmin"]);
             if (state.Equals("running", StringComparison.OrdinalIgnoreCase))
             {
-                Shell($"http://127.0.0.1:{pmaPort}/");
+                await OpenVerified(localPma is not { HasExited: false });
                 return;
             }
             if (Confirm(Local($"Start existing stark-phpmyadmin container on http://127.0.0.1:{pmaPort}/?", $"تشغيل حاوية stark-phpmyadmin الموجودة على http://127.0.0.1:{pmaPort}/؟")))
             {
-                await ContainerEngine.Invoke(["start", "stark-phpmyadmin"]);
-                Shell($"http://127.0.0.1:{pmaPort}/");
+                var owned = await ContainerEngine.Owned("stark-phpmyadmin", default);
+                var configured = await ContainerEngine.Invoke(["inspect","--format","{{range .Config.Env}}{{println .}}{{end}}",owned]);
+                var bindings = await ContainerEngine.Invoke(["inspect","--format","{{range index .HostConfig.PortBindings \"80/tcp\"}}{{println .HostIp .HostPort}}{{end}}", owned]);
+                if (!AdminContainer(bindings.Replace(" ", ":"), configured, db.Port)) throw new IOException("Existing container settings do not match the selected instance.");
+                await ContainerEngine.Invoke(["start", owned]);
+                await OpenVerified(localPma is not { HasExited: false });
             }
             return;
         }
-        catch { }
+        catch (IOException ex) when (ex.Message.Contains("No such", StringComparison.OrdinalIgnoreCase)) { }
 
         if (!Confirm(Local(
             $"Launch phpMyAdmin (Docker) on http://127.0.0.1:{pmaPort}/ connected to MySQL :{db.Port}?\n\nMake sure Docker Desktop is running (or register a local phpMyAdmin folder).",
@@ -1106,9 +1227,9 @@ partial class Desktop
             "-e", "PMA_HOST=host.docker.internal",
             "-e", "PMA_PORT=" + db.Port,
             "-p", $"127.0.0.1:{pmaPort}:80",
-            "phpmyadmin:latest"
+            "phpmyadmin:5.2.2"
         ]);
-        await Task.Delay(1200);
-        Shell($"http://127.0.0.1:{pmaPort}/");
+        await Task.Delay(300);
+        await OpenVerified(localPma is not { HasExited: false });
     }
 }

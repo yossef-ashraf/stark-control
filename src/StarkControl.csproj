@@ -2,10 +2,11 @@
 <PropertyGroup>
 <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework>
 <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms>
-<Nullable>enable</Nullable><AssemblyName>StarkControl</AssemblyName><PackageId>stark-control</PackageId><Product>Stark Control</Product><Version>0.10.1</Version>
+<Nullable>enable</Nullable><AssemblyName>StarkControl</AssemblyName><PackageId>stark-control</PackageId><Product>Stark Control</Product><Version>0.10.2</Version>
 <ApplicationIcon>Brand/Stark.ico</ApplicationIcon></PropertyGroup>
 <ItemGroup><Resource Include="Brand/mark.png"/><Resource Include="Brand/Stark.ico"/></ItemGroup>
 <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App"/><PackageReference Include="Yarp.ReverseProxy" Version="2.3.0"/></ItemGroup>
 <ItemGroup><EmbeddedResource Include="Drivers.json"/></ItemGroup>
 <ItemGroup><EmbeddedResource Include="Services.json"/></ItemGroup>
+<ItemGroup><InternalsVisibleTo Include="Drivers.Tests"/></ItemGroup>
 </Project>

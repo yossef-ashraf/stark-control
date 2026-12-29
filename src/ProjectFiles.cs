@@ -12,7 +12,7 @@ static class TextConfig
 {
     public static void Validate(string root, string path)
     {
-        if (!Inventory.Inside(path, root) || !Regex.IsMatch(Path.GetFileName(path), @"\A(?:Gemfile|[\w.-]+\.(rb|py|go|rs|java|cs|csproj|json|ini|toml|txt|yaml|yml|conf|md|xml|php|ts|tsx|js|jsx|mjs|cjs|css|scss|html|htm|sql|sh|ps1|bat|cmd|htaccess|editorconfig|gitignore|example|sample))\z", RegexOptions.IgnoreCase)) throw new IOException("Choose a supported project text file.");
+        if (!Inventory.Inside(path, root) || !Regex.IsMatch(Path.GetFileName(path), @"\A(?:Gemfile|\.(?:gitignore|editorconfig|htaccess)|[\w.-]+\.(rb|py|go|rs|java|cs|csproj|json|ini|toml|txt|yaml|yml|conf|md|xml|php|ts|tsx|js|jsx|mjs|cjs|css|scss|html|htm|sql|sh|ps1|bat|cmd|htaccess|editorconfig|gitignore|example|sample))\z", RegexOptions.IgnoreCase)) throw new IOException("Choose a supported project text file.");
         for (string? p = path; p != null && !p.Equals(root, StringComparison.OrdinalIgnoreCase); p = Path.GetDirectoryName(p))
             if (File.GetAttributes(p).HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Editing through links is disabled.");
         var info = new FileInfo(path);
@@ -23,11 +23,17 @@ static class TextConfig
         Validate(root, path);
         var bytes = File.ReadAllBytes(path);
         string text = new UTF8Encoding(false, true).GetString(bytes);
-        if (text.Contains('\0') || Regex.IsMatch(text, @"(?i)password|secret|token|api[_-]?key|private key|://[^/\s]+@")) throw new IOException("Binary or potentially sensitive content. Use your external editor.");
+        CheckText(text);
         return text;
+    }
+    static void CheckText(string text)
+    {
+        if (Encoding.UTF8.GetByteCount(text) > 524288) throw new IOException("Content exceeds 512 KiB. Use your external editor.");
+        if (text.Contains('\0') || Regex.IsMatch(text, @"(?i)password|secret|token|api[_-]?key|private key|://[^/\s]+@")) throw new IOException("Binary or potentially sensitive content. Use your external editor.");
     }
     public static string Save(string root, string path, string original, string next)
     {
+        CheckText(next);
         if (Read(root, path) != original) throw new IOException("Changed on disk. Reopen before editing.");
         if (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) { using var json = JsonDocument.Parse(next.TrimStart('\uFEFF')); }
         var target = Path.Combine(Inventory.Home, "Backups", "edit-" + Guid.NewGuid().ToString("N"));
@@ -66,12 +72,16 @@ partial class Desktop
         }
         FileEntry[] rows = [];
         void FilterFiles() => grid.ItemsSource = rows.Where(x => x.Name.Contains(query.Text, StringComparison.OrdinalIgnoreCase)).ToList();
-        void ShowFolder(string dir)
+        int listing = 0;
+        void ShowFolder(string dir) => Discover(async () =>
         {
+            var request = ++listing;
             if (dir != root && (!Inventory.Inside(dir, root) || File.GetAttributes(dir).HasFlag(FileAttributes.ReparsePoint))) throw new IOException("Links stay outside this view.");
-            rows = new DirectoryInfo(dir).EnumerateFileSystemInfos().Select(FileEntry.From).OrderByDescending(x => x.Type == "Folder").ThenBy(x => x.Name).ToArray();
+            var result = await Task.Run(() => new DirectoryInfo(dir).EnumerateFileSystemInfos().Select(FileEntry.From).OrderByDescending(x => x.Type == "Folder").ThenBy(x => x.Name).ToArray());
+            if (request != listing || !win.IsVisible) return;
+            rows = result;
             current = dir; address.Text = current; query.Clear(); FilterFiles();
-        }
+        });
         query.TextChanged += (_, _) => FilterFiles();
         string SelectedPath() => grid.SelectedItem is FileEntry f ? Path.Combine(current, f.Name) : current;
         void OpenEntry()
@@ -83,7 +93,7 @@ partial class Desktop
             var edit = new DockPanel { Margin = new Thickness(16) };
             var dialog = new Window { Owner = win, Title = row.Name, Background = Background, Icon = Icon, Content = edit, Width = 750, Height = 500, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) }; DockPanel.SetDock(actions, Dock.Top); edit.Children.Add(actions);
-            var box = new TextBox { AcceptsReturn = true, AcceptsTab = true, Text = before.TrimStart('\uFEFF'), FontFamily = new System.Windows.Media.FontFamily("Consolas"), HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(10) };
+            var box = new TextBox { FlowDirection = FlowDirection.LeftToRight, AcceptsReturn = true, AcceptsTab = true, Text = before.TrimStart('\uFEFF'), FontFamily = new System.Windows.Media.FontFamily("Consolas"), HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(10) };
             edit.Children.Add(box);
             bool changed = false;
             box.TextChanged += (_, _) => { changed = true; dialog.Title = row.Name + " *"; };

@@ -8,6 +8,14 @@ namespace Stark;
 sealed record ServiceTemplate(string Image, int Port, string Data, string? Password = null);
 partial class Desktop
 {
+    internal static string LoopbackBinding(string binding)
+    {
+        if (!Regex.IsMatch(binding, @"\A127\.0\.0\.1:\d{1,5}\z") || int.Parse(binding.Split(':')[1]) is < 1 or > 65535)
+            throw new IOException("No unique local port mapping.");
+        return binding;
+    }
+    internal static bool ValidImage(string name) =>
+        Regex.IsMatch(name, @"\A[a-z0-9][a-z0-9./_-]*(?::[A-Za-z0-9_.-]+(?:@sha256:[a-f0-9]{64})?|@sha256:[a-f0-9]{64})\z");
     static readonly HashSet<string> WebServiceTemplates = new(StringComparer.OrdinalIgnoreCase)
     {
         "Adminer", "phpMyAdmin", "Mailpit", "Grafana", "Prometheus", "Meilisearch", "Nginx", "Caddy", "Apache"
@@ -131,7 +139,22 @@ partial class Desktop
                 cancel.IsEnabled = true;
                 result.Text = Appearance.T("Working…");
                 try { var output = await action(); result.Text = output == "" ? "✓" : output; }
-                catch (Exception ex) { result.Text = ex.Message; if (win.IsVisible) Notice.Error(win, ex.Message); }
+                catch (Exception ex)
+                {
+                    var message = ex.Message;
+                    if (win.IsVisible && (active.IsCancellationRequested || ex is OperationCanceledException || message.StartsWith("Docker client stopped")))
+                    {
+                        using var probe = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                        try
+                        {
+                            var current = await ContainerEngine.Owned(Instance(), probe.Token);
+                            message += "\nEngine state: " + await ContainerEngine.Invoke(["inspect", "--format", "{{.State.Status}}", current], probe.Token);
+                        }
+                        catch { message += "\nNo verified state. Check Docker before retrying."; }
+                    }
+                    result.Text = message;
+                    if (win.IsVisible) Notice.Error(win, message);
+                }
                 finally
                 {
                     active.Dispose(); active = null;
@@ -152,7 +175,7 @@ partial class Desktop
         Add("Create", async () =>
         {
             var id = Instance(); var t = Template();
-            if (!Regex.IsMatch(image.Text, @"\A[a-z0-9][a-z0-9./_-]*:[A-Za-z0-9_.-]+\z") ||
+            if (!ValidImage(image.Text) ||
                 !int.TryParse(port.Text, out var n) || n is < 1024 or > 65535 || Inventory.PortBusy(n) ||
                 t.Port is < 1 or > 65535 || !Regex.IsMatch(t.Data, @"\A/[a-zA-Z0-9/_-]+\z"))
                 throw new IOException("Check image, volume path and available port.");
@@ -160,6 +183,11 @@ partial class Desktop
                 throw new IOException("Enter a database password of at least 12 characters.");
             if (!Confirm($"Run {image.Text} as {id} on 127.0.0.1:{n}? Docker will retain volume {id}-data. Use trusted images only.")) return "Cancelled";
             var command = new List<string> { "run", "-d", "--name", id, "--label", "stark.control=managed", "-p", $"127.0.0.1:{n}:{t.Port}", "-v", id + "-data:" + t.Data };
+            if (type.SelectedItem as string == "Mailpit")
+            {
+                if (n == 1025 || Inventory.PortBusy(1025)) throw new IOException("SMTP 1025 is busy. Choose another port in Compose.");
+                command.AddRange(["-p","127.0.0.1:1025:1025"]);
+            }
             if (image.Text.Contains("phpmyadmin", StringComparison.OrdinalIgnoreCase))
             {
                 command.AddRange(["--add-host=host.docker.internal:host-gateway", "-e", "PMA_ARBITRARY=1", "-e", "PMA_HOST=host.docker.internal"]);
@@ -168,7 +196,8 @@ partial class Desktop
             command.Add(image.Text);
             var pwd = secret.Password; secret.Clear();
             var container = await ContainerEngine.Invoke(command.ToArray(), active!.Token, t.Password, pwd, line => Dispatcher.InvokeAsync(() => result.Text = line));
-            return $"127.0.0.1:{n}\n{container}";
+            var imageId = await Docker("inspect", "--format", "{{.Image}}", container);
+            return $"127.0.0.1:{n}\n{container}\n{imageId}" + (type.SelectedItem as string == "Mailpit" ? "\nSMTP 127.0.0.1:1025" : "");
         }, true);
         Add("Health", async () => await Docker("inspect", "--format", "{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}} {{json .NetworkSettings.Ports}}", await Owned()));
         Add("Logs", async () => await Docker("logs", "--tail", "100", await Owned()));
@@ -179,19 +208,25 @@ partial class Desktop
                 if (!Confirm($"{verb} {Instance()}? The data volume will be retained.")) return "Cancelled";
                 return await Docker(verb, id);
             });
-        openUiBtn = Add("Open UI ↗", () =>
+        async Task<string> Address()
         {
-            if (!int.TryParse(port.Text, out var pNum) || pNum is < 1024 or > 65535) throw new IOException("Enter a valid port.");
-            Shell("http://127.0.0.1:" + pNum + "/");
-            return Task.FromResult("Opened http://127.0.0.1:" + pNum + "/");
+            var id = await Owned();
+            var binding = await Docker("port", id, Template().Port + "/tcp");
+            return LoopbackBinding(binding);
+        }
+        openUiBtn = Add("Open UI ↗", async () =>
+        {
+            var url = "http://" + await Address() + "/";
+            Shell(url);
+            return "Opened " + url;
         });
         openUiBtn.Visibility = WebServiceTemplates.Contains((string)type.SelectedItem) ? Visibility.Visible : Visibility.Collapsed;
-        Add("Copy Address", () =>
+        Add("Copy Address", async () =>
         {
-            var addr = "127.0.0.1:" + port.Text.Trim();
+            var addr = await Address();
             Clipboard.SetText(addr);
             Notice.Toast(win, addr);
-            return Task.FromResult(addr);
+            return addr;
         });
 
         Label("Removal keeps named volumes. Use the instance name without the stark- prefix.");

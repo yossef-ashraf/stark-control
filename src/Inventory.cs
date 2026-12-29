@@ -49,6 +49,8 @@ record Database(string Name, string Type, string Version, int Port, string BinPa
         Inventory.Inside(DBPath, Path.Combine(Inventory.DB, "Engines", "redis")) &&
         File.Exists(FindExe("redis-server")) && Directory.Exists(DBPath);
 
+    public string StopClient => Type switch { "mysql" => "mysqladmin", "redis" => "redis-cli", _ => "pg_ctl" };
+    public bool Available(params string[] tools) => tools.All(t => File.Exists(Type == "postgresql" ? Exe(t) : FindExe(t)));
     public bool Supported => ValidPostgres || ValidMysql || ValidRedis;
 }
 
@@ -57,14 +59,22 @@ static class Inventory
     public static readonly string User = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     // Existing installations keep their data in place, including absolute database and tool paths.
-    public static readonly string Home = Directory.Exists(Path.Combine(Local, "StarkDev"))
-        ? Path.Combine(Local, "StarkDev") : Path.Combine(Local, "StarkControl");
+    public static readonly string Home = ChooseHome(Local);
+    internal static string ChooseHome(string root)
+    {
+        var legacy = Path.Combine(root,"StarkDev");
+        var current = Path.Combine(root,"StarkControl");
+        if (File.Exists(Path.Combine(current, "projects.json"))) return current;
+        if (File.Exists(Path.Combine(legacy, "projects.json"))) return legacy;
+        return Directory.Exists(current) || !Directory.Exists(legacy) ? current : legacy;
+    }
     public static readonly string Herd = Path.Combine(User, ".config", "herd");
     public static readonly string DB = Path.Combine(Local, "com.tinyapp.DBngin");
     public static readonly string Hosts = Path.Combine(Environment.SystemDirectory, "drivers", "etc", "hosts");
     public static bool Inside(string path, string root) => Path.IsPathFullyQualified(path) && Path.GetFullPath(path).StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     public static string[] Folders(string path)
     {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) return [];
         try { return Directory.GetDirectories(path); } catch (IOException) { return []; } catch (UnauthorizedAccessException) { return []; }
     }
     public static string? TablePlusPath()
@@ -84,6 +94,11 @@ static class Inventory
     {
         var path = Path.Combine(DB, "Data", "DBEngines.json");
         return File.Exists(path) ? JsonSerializer.Deserialize<List<Database>>(File.ReadAllText(path), new JsonSerializerOptions { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString }) ?? [] : [];
+    }
+    internal static Version VersionKey(string value)
+    {
+        string number = Regex.Match(value, @"\d+(?:\.\d+){0,3}").Value;
+        return Version.TryParse(number.Contains('.') ? number : number + ".0", out var parsed) ? parsed : new Version(0, 0);
     }
     public static List<Tool> Scan()
     {
@@ -130,7 +145,7 @@ static class Inventory
             var path = Runner.Find(exe + ".exe") ?? Runner.Find(exe + ".cmd") ?? Runner.Find(exe + ".bat");
             if (path != null && !path.Contains(@"\Microsoft\WindowsApps\", StringComparison.OrdinalIgnoreCase)) Add(name, path, "PATH");
         }
-        return result.OrderBy(t => t.Name).ThenByDescending(t => t.Version).ToList();
+        return result.OrderBy(t => t.Name).ThenByDescending(t => VersionKey(t.Version)).ToList();
     }
     public static bool PortBusy(int port) => IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(x => x.Port == port);
     public static string Backup()

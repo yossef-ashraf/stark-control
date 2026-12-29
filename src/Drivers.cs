@@ -13,6 +13,17 @@ sealed record Adapter(string Provider, string File, string Contains, string Run,
         if (!System.IO.File.Exists(path)) return false;
         if (Contains == "") return true;
         if (new FileInfo(path).Length > 2_000_000) return false;
+        if (File == "composer.json")
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(System.IO.File.ReadAllBytes(path));
+                return json.RootElement.ValueKind == JsonValueKind.Object && new[] { "require", "require-dev" }.Any(section =>
+                    json.RootElement.TryGetProperty(section, out var dependencies) && dependencies.ValueKind == JsonValueKind.Object &&
+                    dependencies.TryGetProperty(Contains, out _));
+            }
+            catch (JsonException) { return false; }
+        }
         return System.IO.File.ReadLines(path).Any(line => !line.TrimStart().StartsWith('#') &&
             line.Contains(Contains, StringComparison.OrdinalIgnoreCase));
     }
@@ -63,7 +74,8 @@ sealed record Drivers(Dictionary<string, Provider> Providers, Dictionary<string,
         return Path.Combine(root, relative);
     }
     public static Adapter? For(string name) => Current.Adapters.GetValueOrDefault(name) is { Run.Length: > 0 } a ? a : null;
-    public static string Detect(string folder) => Current.Adapters.FirstOrDefault(x => x.Value.Matches(folder)).Key ?? "";
+    public static IEnumerable<string> Candidates(string folder) => Current.Adapters.Where(x => x.Value.Matches(folder)).Select(x => x.Key);
+    public static string Detect(string folder) => Candidates(folder).FirstOrDefault() ?? "";
     public static string Expand(string value, int port, string domain) =>
         value.Replace("{port}", port.ToString()).Replace("{domain}", domain).Replace("{host}", "127.0.0.1");
 

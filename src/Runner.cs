@@ -12,18 +12,24 @@ sealed public class Runner(Project p)
     public string State { get; private set; } = "Stopped";
     readonly HashSet<string> hidden = [];
     readonly Queue<string> lines = new();
-    public string Log { get { lock (lines) return string.Join(Environment.NewLine, lines); } }
+    string? cachedLog;
+    public string Log { get { lock (lines) return cachedLog ??= string.Join(Environment.NewLine, lines); } }
     public void Write(string? s)
     {
         if (s == null) return;
         lock (lines)
         {
             foreach (var value in hidden) if (s.Contains(value, StringComparison.Ordinal)) { s = "[sensitive line hidden]"; break; }
+            cachedLog = null;
             if (lines.Count >= 600) lines.Dequeue();
             lines.Enqueue(Regex.IsMatch(s, "password|secret|token|api[_-]?key|authorization|private key|://[^/ ]+@", RegexOptions.IgnoreCase) ? "[sensitive line hidden]" : s[..Math.Min(s.Length, 3000)]);
         }
     }
     public static string? Find(string name, string extra = "") => new[] { extra }.Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';')).Select(x => x.Trim('"')).Where(Path.IsPathFullyQualified).Select(x => Path.Combine(x, name)).FirstOrDefault(File.Exists);
+    internal int StartLimit => p.StartupSeconds > 0 ? p.StartupSeconds : p.Runtime == "Rust" ? 1800 : 120;
+    public string Health { get; private set; } = "Checking local listeners…";
+    public bool CanForward => everReady && State is ("Starting" or "Running") && plan.Length > 0 && job.Owns(p.Port);
+    volatile bool everReady;
     public bool Ready => State == "Running" && plan.Length > 0 && plan.All(service => job.Owns(service.Port));
     public void Start(IEnumerable<Project> projects)
     {
@@ -36,6 +42,7 @@ sealed public class Runner(Project p)
         {
             plan = services;
             Service.Reserve(plan, p, projects);
+            everReady = false;
             launched = lastHealthy = DateTime.UtcNow;
             State = "Starting";
             foreach (var service in plan.Reverse()) StartChild(service);
@@ -60,6 +67,7 @@ sealed public class Runner(Project p)
         if (pkg.Driver != null) foreach (var (key, value) in pkg.Driver.Env) si.Environment[key] = Drivers.Expand(value, service.Port, pkg.Domain);
         foreach (var (key, encrypted) in p.ProtectedEnvironment)
         {
+            if (!p.Allows(key, service.Label)) continue;
             var value = ProjectSecrets.Open(encrypted);
             if (value.Length > 0) lock (lines) hidden.Add(value);
             si.Environment[ProjectSecrets.Validate(key)] = value;
@@ -87,7 +95,8 @@ sealed public class Runner(Project p)
         shell.StandardInput.WriteLine(pkg.Native ? $"\"{manager}\" {pkg.NativeArgs(service.Port)}" : $"\"{manager}\" run {service.Script} {flags}");
         shell.StandardInput.Close();
     }
-    public void Poll()
+    public void Poll() => Poll(null);
+    internal void Poll(byte[]? snapshot)
     {
         if (State is not ("Starting" or "Running")) return;
         foreach (var child in children)
@@ -96,14 +105,15 @@ sealed public class Runner(Project p)
             Write("Service exited: " + child.ExitCode + ". See the preceding log. Check dependencies and other running instances.");
             _ = StopAsync(child.ExitCode == 0 ? "Exited" : "Failed"); return;
         }
-        var missing = plan.Where(x => !job.Owns(x.Port)).ToList();
+        var missing = plan.Where(x => !job.Owns(x.Port, snapshot)).ToList();
+        Health = string.Join(", ", plan.Select(s => $"{s.Label} :{s.Port} {(missing.Contains(s) ? "waiting for 127.0.0.1" : "listening (TCP)")}"));
         var now = DateTime.UtcNow;
-        if (missing.Count == 0) { State = "Running"; lastHealthy = now; return; }
+        if (missing.Count == 0) { everReady = true; State = "Running"; lastHealthy = now; return; }
         if (State == "Running" && now - lastHealthy > TimeSpan.FromSeconds(2))
         {
-            State = "Starting"; launched = now; Write("Waiting for service restart...");
+            State = "Starting"; launched = now; Write("Waiting for restart: " + string.Join(", ", missing.Select(s => s.Label)));
         }
-        if (State == "Starting" && now - launched > TimeSpan.FromSeconds(p.Runtime == "Rust" ? 1800 : 120))
+        if (State == "Starting" && now - launched > TimeSpan.FromSeconds(StartLimit))
         {
             Write("Missing listener: " + string.Join(", ", missing.Select(x => x.Label + " :" + x.Port)));
             _ = StopAsync("Failed");
@@ -124,23 +134,29 @@ sealed public class Runner(Project p)
         {
             await Task.Run(() =>
             {
+                foreach (var child in children)
+                {
+                    try { if (!child.HasExited && child.CloseMainWindow()) child.WaitForExit(1500); }
+                    catch (InvalidOperationException) { }
+                    catch (System.ComponentModel.Win32Exception) { }
+                }
                 job.TerminateAndWait();
-                if (result == "Stopped" && p.Port > 0)
+                foreach (var port in plan.Select(s => s.Port).Where(n => n > 0).Distinct())
                 {
                     var clock = Stopwatch.StartNew();
                     while (true)
                     {
                         try
                         {
-                            using var probe = new TcpListener(IPAddress.Loopback, p.Port);
+                            using var probe = new TcpListener(IPAddress.Loopback, port);
                             probe.ExclusiveAddressUse = true;
-                            probe.Start(); break;
+                            probe.Start(); Write($"Port {port} released."); break;
                         }
                         catch (SocketException)
                         {
                             if (clock.ElapsedMilliseconds > 2500)
                             {
-                                Write($"Port {p.Port} still unavailable. No unrelated process was terminated.");
+                                Write($"Port {port} still unavailable. No unrelated process was terminated.");
                                 break;
                             }
                             System.Threading.Thread.Sleep(40);

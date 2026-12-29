@@ -5,10 +5,10 @@
   "Caddy": {"Image":"caddy:2-alpine","Port":80,"Data":"/data"},
   "Apache": {"Image":"httpd:2.4-alpine","Port":80,"Data":"/usr/local/apache2/htdocs"},
   "Adminer": {"Image":"adminer:5","Port":8080,"Data":"/var/lib/adminer"},
-  "phpMyAdmin": {"Image":"phpmyadmin:latest","Port":80,"Data":"/sessions"},
+  "phpMyAdmin": {"Image":"phpmyadmin:5.2.2","Port":80,"Data":"/sessions"},
   "NATS": {"Image":"nats:2-alpine","Port":4222,"Data":"/data"},
   "Memcached": {"Image":"memcached:1-alpine","Port":11211,"Data":"/data"},
-  "Mailpit": {"Image":"axllent/mailpit:latest","Port":8025,"Data":"/data"},
+  "Mailpit": {"Image":"axllent/mailpit:v1.35.1","Port":8025,"Data":"/data"},
   "Redis": {
     "Image": "redis:7-alpine",
     "Port": 6379,

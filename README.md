@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-A4573F?style=flat-square" alt="Windows x64" />
   <img src="https://img.shields.io/badge/Framework-.NET%208%20WPF-413933?style=flat-square" alt=".NET 8 WPF" />
   <img src="https://img.shields.io/badge/Proxy-YARP%202.3-9F523B?style=flat-square" alt="YARP Reverse Proxy" />
-  <img src="https://img.shields.io/badge/Version-0.10.1%20Preview-E04F33?style=flat-square" alt="Version 0.10.1" />
+  <img src="https://img.shields.io/badge/Version-0.10.2%20Preview-E04F33?style=flat-square" alt="Version 0.10.2" />
 </p>
 
 ---
@@ -60,7 +60,7 @@ Stark Control sets process-local variables for paired services and loads a small
 - **Smart Port Allocation:** Automatically selects available service ports while skipping ports already bound by external processes.
 - **Built-in Reverse Proxy (YARP):** Routes local `.test` and `.localhost` hostnames with WebSocket / HMR support. Uses port `80` when available and falls back automatically to `18890` or `18892` without interfering with existing local servers.
 - **Quick Actions:** Open the routed local domain in your default browser (`Open`), open the internal loopback port (`Direct`), or jump straight to the project folder, VS Code, or Command Prompt.
-- **System Tray & Safe Shutdown:** Minimizing hides Stark Control to the Windows system tray; closing the app cleanly stops all managed dev servers.
+- **System Tray & Safe Shutdown:** Minimize uses the taskbar by default, with optional tray mode; closing the app cleanly stops all managed dev servers.
 
 ---
 
@@ -81,27 +81,37 @@ Stark Control sets process-local variables for paired services and loads a small
 Requires **.NET 8 SDK** on Windows x64.
 
 ```powershell
-# Format & build debug
-dotnet format src/StarkControl.csproj whitespace --no-restore
+# Optional icon regeneration from the repository root (Node.js and npm)
+npm.cmd ci --prefix installer
+node installer/icon.cjs
+
+# Build Debug
 dotnet build src
 
 # Run integration test suite (requires npm, free ports 18891 and 18443 and available development ports)
-$p = Start-Process src/bin/Debug/net8.0-windows/StarkControl.exe -ArgumentList '--check tests tests/result.txt' -Wait -PassThru
-Get-Content tests/result.txt
+$result = Join-Path $env:TEMP ("stark-" + [guid]::NewGuid() + ".txt")
+dotnet src/bin/Debug/net8.0-windows/StarkControl.dll --check (Resolve-Path tests).Path $result
+if ($LASTEXITCODE) { throw "Integration failed. See $result" }
+Get-Content $result
+dotnet run --project tests/drivers
 
 # Debug-only WPF navigation and filter checks
 Start-Process src/bin/Debug/net8.0-windows/StarkControl.exe -ArgumentList '--check-ui' -Wait
 Get-Content src/bin/Debug/net8.0-windows/check-ui.txt
 
 # Publish self-contained EXE
-dotnet publish src -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/app
+dotnet publish src -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist/candidate-0.10.2/app
 
 # Build MSI installer (requires WiX Toolset v5)
 dotnet tool install wix --tool-path .tools --version 5.0.2
-.tools/wix.exe build installer/StarkControl.wxs -arch x64 -o dist/StarkControl.msi
+.tools/wix.exe build installer/StarkControl.wxs -arch x64 -o dist/candidate-0.10.2/StarkControl.msi
 ```
 
 ---
+
+## Verification and release
+
+See [0.10.2 results and limitations](docs/VERIFICATION-0.10.2.md). Earlier audit reports and tests/result.txt are historical. The candidate is unsigned. Compose projects use Docker Up and Down separately from native Start All. Creation runs local tools first. Generated database credentials are bound to the current Windows user and folder path under the Stark home compose-keys directory. Back up credentials before moving a project or restoring a catalog.
 
 ## Roadmap
 

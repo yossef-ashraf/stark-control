@@ -15,12 +15,23 @@ sealed class Job : IDisposable
         var limits = new byte[144]; limits[13] = 0x20;
         if (handle.IsInvalid || !SetInformationJobObject(handle, 9, limits, limits.Length) || !AssignProcessToJobObject(handle, proc.Handle)) throw new Exception("Windows could not isolate the process. Launch cancelled.");
     }
-    public bool Owns(int port)
+    internal static byte[] Snapshot()
     {
         int size = 0;
         GetExtendedTcpTable(null, ref size, false, 2, 3, 0);
-        var data = new byte[size];
-        if (GetExtendedTcpTable(data, ref size, false, 2, 3, 0) != 0) return false;
+        for (int attempt = 0; attempt < 3 && size > 0; attempt++)
+        {
+            var buffer = new byte[size];
+            var result = GetExtendedTcpTable(buffer, ref size, false, 2, 3, 0);
+            if (result == 0) return buffer;
+            if (result != 122) break;
+        }
+        return [];
+    }
+    public bool Owns(int port, byte[]? snapshot = null)
+    {
+        var data = snapshot ?? Snapshot();
+        var size = data.Length;
         // IPv4 OWNER_PID listener rows
         for (int i = 4; i + 24 <= size; i += 24)
         {

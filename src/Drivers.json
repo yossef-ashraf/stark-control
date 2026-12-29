@@ -186,7 +186,7 @@
       "Actions": {},
       "Files": {
         "go.mod": "module example.local/{name}\n\ngo 1.23\n\nrequire github.com/gin-gonic/gin v1.10.1\n",
-        "main.go": "package main\nimport (\"os\"; \"github.com/gin-gonic/gin\")\nfunc main(){ addr:=\"127.0.0.1:\"+os.Getenv(\"PORT\"); r:=gin.Default(); r.GET(\"/\",func(c *gin.Context){c.String(200,\"Gin\")}); panic(r.Run(addr)) }\n"
+        "main.go": "package main\nimport (\"os\"; \"github.com/gin-gonic/gin\")\nfunc main(){ host:=os.Getenv(\"HOST\"); if host==\"\" { host=\"127.0.0.1\" }; addr:=host+\":\"+os.Getenv(\"PORT\"); r:=gin.Default(); r.GET(\"/\",func(c *gin.Context){c.String(200,\"Gin\")}); panic(r.Run(addr)) }\n"
       },
       "Env": {}
     },
@@ -199,7 +199,7 @@
       "Actions": {},
       "Files": {
         "go.mod": "module example.local/{name}\n\ngo 1.23\n\nrequire github.com/gofiber/fiber/v2 v2.52.9\n",
-        "main.go": "package main\nimport (\"os\"; \"github.com/gofiber/fiber/v2\")\nfunc main(){ addr:=\"127.0.0.1:\"+os.Getenv(\"PORT\"); r:=fiber.New(); r.Get(\"/\",func(c *fiber.Ctx)error{return c.SendString(\"Fiber\")}); panic(r.Listen(addr)) }\n"
+        "main.go": "package main\nimport (\"os\"; \"github.com/gofiber/fiber/v2\")\nfunc main(){ host:=os.Getenv(\"HOST\"); if host==\"\" { host=\"127.0.0.1\" }; addr:=host+\":\"+os.Getenv(\"PORT\"); r:=fiber.New(); r.Get(\"/\",func(c *fiber.Ctx)error{return c.SendString(\"Fiber\")}); panic(r.Listen(addr)) }\n"
       },
       "Env": {}
     },
@@ -212,7 +212,7 @@
       "Actions": {},
       "Files": {
         "go.mod": "module example.local/{name}\n\ngo 1.23\n\nrequire github.com/labstack/echo/v4 v4.13.4\n",
-        "main.go": "package main\nimport (\"os\"; \"github.com/labstack/echo/v4\")\nfunc main(){ addr:=\"127.0.0.1:\"+os.Getenv(\"PORT\"); r:=echo.New(); r.GET(\"/\",func(c echo.Context)error{return c.String(200,\"Echo\")}); panic(r.Start(addr)) }\n"
+        "main.go": "package main\nimport (\"os\"; \"github.com/labstack/echo/v4\")\nfunc main(){ host:=os.Getenv(\"HOST\"); if host==\"\" { host=\"127.0.0.1\" }; addr:=host+\":\"+os.Getenv(\"PORT\"); r:=echo.New(); r.GET(\"/\",func(c echo.Context)error{return c.String(200,\"Echo\")}); panic(r.Start(addr)) }\n"
       },
       "Env": {}
     },
@@ -225,7 +225,7 @@
       "Actions": {},
       "Files": {
         "Cargo.toml": "[package]\nname=\"{name}\"\nversion=\"0.1.0\"\nedition=\"2021\"\n[dependencies]\naxum = \"0.8\"\ntokio = { version=\"1\", features=[\"full\"] }\n",
-        "src/main.rs": "fn port()->u16{std::env::var(\"PORT\").unwrap().parse().unwrap()}\n#[tokio::main]\nasync fn main(){let r=axum::Router::new().route(\"/\",axum::routing::get(||async{\"Axum\"}));let l=tokio::net::TcpListener::bind((\"127.0.0.1\",port())).await.unwrap();axum::serve(l,r).await.unwrap();}"
+        "src/main.rs": "fn port()->u16{std::env::var(\"PORT\").unwrap().parse().unwrap()}\n#[tokio::main]\nasync fn main(){let r=axum::Router::new().route(\"/\",axum::routing::get(||async{\"Axum\"}));let l=tokio::net::TcpListener::bind((std::env::var(\"HOST\").unwrap_or(\"127.0.0.1\".into()).as_str(),port())).await.unwrap();axum::serve(l,r).await.unwrap();}"
       },
       "Env": {}
     },
@@ -238,7 +238,7 @@
       "Actions": {},
       "Files": {
         "Cargo.toml": "[package]\nname=\"{name}\"\nversion=\"0.1.0\"\nedition=\"2021\"\n[dependencies]\nactix-web = \"4\"\n",
-        "src/main.rs": "fn port()->u16{std::env::var(\"PORT\").unwrap().parse().unwrap()}\nuse actix_web::*;\n#[actix_web::main]\nasync fn main()->std::io::Result<()>{HttpServer::new(||App::new().route(\"/\",web::get().to(||async{\"Actix\"}))).bind((\"127.0.0.1\",port()))?.run().await}"
+        "src/main.rs": "fn port()->u16{std::env::var(\"PORT\").unwrap().parse().unwrap()}\nuse actix_web::*;\n#[actix_web::main]\nasync fn main()->std::io::Result<()>{HttpServer::new(||App::new().route(\"/\",web::get().to(||async{\"Actix\"}))).bind((std::env::var(\"HOST\").unwrap_or(\"127.0.0.1\".into()).as_str(),port()))?.run().await}"
       },
       "Env": {}
     },
@@ -299,7 +299,7 @@
       "Actions": {},
       "Files": {
         "Gemfile": "source \"https://rubygems.org\"\ngem \"sinatra\"\ngem \"webrick\"\ngem \"rackup\"\n",
-        "app.rb": "require 'sinatra'\nset :bind, '127.0.0.1'\nset :port, ENV.fetch('PORT').to_i\nget('/') { 'Sinatra' }\n"
+        "app.rb": "require 'sinatra'\nset :bind, ENV.fetch('HOST','127.0.0.1')\nset :port, ENV.fetch('PORT').to_i\nget('/') { 'Sinatra' }\n"
       },
       "Env": {}
     },
@@ -316,7 +316,7 @@
       },
       "Files": {
         "Gemfile": "source \"https://rubygems.org\"\n",
-        "app.rb": "require 'socket'\nserver = TCPServer.new('127.0.0.1', ENV.fetch('PORT').to_i)\nloop do\n  socket = server.accept\n  begin\n    socket.gets\n    socket.write \"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 4\\r\\n\\r\\nRuby\"\n  ensure\n    socket.close\n  end\nend\n"
+        "app.rb": "require 'socket'\nserver = TCPServer.new(ENV.fetch('HOST','127.0.0.1'), ENV.fetch('PORT').to_i)\nloop do\n  socket = server.accept\n  begin\n    socket.gets\n    socket.write \"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 4\\r\\n\\r\\nRuby\"\n  ensure\n    socket.close\n  end\nend\n"
       },
       "Env": {}
     },
@@ -556,7 +556,7 @@
         "Build": "python -m py_compile server.py"
       },
       "Files": {
-        "server.py": "import os\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\nclass App(BaseHTTPRequestHandler):\n    def do_GET(self):\n        self.send_response(200)\n        self.end_headers()\n        self.wfile.write(b\"Ready\")\nHTTPServer((\"127.0.0.1\", int(os.environ[\"PORT\"])), App).serve_forever()\n"
+        "server.py": "import os\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\nclass App(BaseHTTPRequestHandler):\n    def do_GET(self):\n        self.send_response(200)\n        self.end_headers()\n        self.wfile.write(b\"Ready\")\nHTTPServer((os.getenv(\"HOST\",\"127.0.0.1\"), int(os.environ[\"PORT\"])), App).serve_forever()\n"
       },
       "Env": {}
     },
@@ -569,7 +569,7 @@
       "Actions": {},
       "Files": {
         "go.mod": "module example.local/{name}\n\ngo 1.23\n",
-        "main.go": "package main\nimport(\"os\";\"net/http\";\"fmt\")\nfunc main(){http.HandleFunc(\"/\",func(w http.ResponseWriter,r *http.Request){fmt.Fprintln(w,\"Ready\")});panic(http.ListenAndServe(\"127.0.0.1:\"+os.Getenv(\"PORT\"),nil))}\n"
+        "main.go": "package main\nimport(\"os\";\"net/http\";\"fmt\")\nfunc main(){host:=os.Getenv(\"HOST\");if host==\"\"{host=\"127.0.0.1\"};http.HandleFunc(\"/\",func(w http.ResponseWriter,r *http.Request){fmt.Fprintln(w,\"Ready\")});panic(http.ListenAndServe(host+\":\"+os.Getenv(\"PORT\"),nil))}\n"
       },
       "Env": {}
     },
@@ -582,7 +582,7 @@
       "Actions": {},
       "Files": {
         "Cargo.toml": "[package]\nname=\"{name}\"\nversion=\"0.1.0\"\nedition=\"2021\"\n",
-        "src/main.rs": "use std::io::{Read,Write};\nfn main(){let server=std::net::TcpListener::bind((\"127.0.0.1\",std::env::var(\"PORT\").unwrap().parse::<u16>().unwrap())).unwrap();for mut client in server.incoming().flatten(){let _=client.read(&mut [0;1024]);let _=client.write_all(b\"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 5\\r\\n\\r\\nReady\");}}"
+        "src/main.rs": "use std::io::{Read,Write};\nfn main(){let server=std::net::TcpListener::bind((std::env::var(\"HOST\").unwrap_or(\"127.0.0.1\".into()).as_str(),std::env::var(\"PORT\").unwrap().parse::<u16>().unwrap())).unwrap();for mut client in server.incoming().flatten(){let _=client.read(&mut [0;1024]);let _=client.write_all(b\"HTTP/1.1 200 OK\\r\\nConnection: close\\r\\nContent-Length: 5\\r\\n\\r\\nReady\");}}"
       },
       "Env": {}
     },
@@ -615,7 +615,7 @@
       "Actions": {},
       "Files": {
         "App.csproj": "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup></Project>",
-        "Program.cs": "using System;\nusing System.Net;\nusing System.Net.Sockets;\nusing System.Text;\nvar listener = new TcpListener(IPAddress.Loopback, int.Parse(Environment.GetEnvironmentVariable(\"PORT\")!));\nlistener.Start();\nwhile (true)\n{\n    using var client = await listener.AcceptTcpClientAsync();\n    using var stream = client.GetStream();\n    await stream.ReadAsync(new byte[4096]);\n    await stream.WriteAsync(Encoding.ASCII.GetBytes(\"HTTP/1.1 200 OK\\r\\nContent-Length: 5\\r\\nConnection: close\\r\\n\\r\\nReady\"));\n}\n"
+        "Program.cs": "using System;\nusing System.Net;\nusing System.Net.Sockets;\nusing System.Text;\nvar listener = new TcpListener(IPAddress.Parse(Environment.GetEnvironmentVariable(\"HOST\") ?? \"127.0.0.1\"), int.Parse(Environment.GetEnvironmentVariable(\"PORT\")!));\nlistener.Start();\nwhile (true)\n{\n    using var client = await listener.AcceptTcpClientAsync();\n    using var stream = client.GetStream();\n    await stream.ReadAsync(new byte[4096]);\n    await stream.WriteAsync(Encoding.ASCII.GetBytes(\"HTTP/1.1 200 OK\\r\\nContent-Length: 5\\r\\nConnection: close\\r\\n\\r\\nReady\"));\n}\n"
       },
       "Env": {}
     },
@@ -629,7 +629,7 @@
         "Build": "javac Main.java"
       },
       "Files": {
-        "Main.java": "import com.sun.net.httpserver.HttpServer;\nimport java.net.InetSocketAddress;\nclass Main { public static void main(String[] args) throws Exception {\n var server=HttpServer.create(new InetSocketAddress(\"127.0.0.1\",Integer.parseInt(System.getenv(\"PORT\"))),0);\n server.createContext(\"/\",e->{e.sendResponseHeaders(200,5);e.getResponseBody().write(\"Ready\".getBytes());e.close();});server.start();\n}}\n"
+        "Main.java": "import com.sun.net.httpserver.HttpServer;\nimport java.net.InetSocketAddress;\nclass Main { public static void main(String[] args) throws Exception {\n var server=HttpServer.create(new InetSocketAddress(System.getenv().getOrDefault(\"HOST\",\"127.0.0.1\"),Integer.parseInt(System.getenv(\"PORT\"))),0);\n server.createContext(\"/\",e->{e.sendResponseHeaders(200,5);e.getResponseBody().write(\"Ready\".getBytes());e.close();});server.start();\n}}\n"
       },
       "Env": {}
     },
@@ -649,12 +649,12 @@
       "Provider": "Deno",
       "File": "deno.json",
       "Contains": "",
-      "Run": "run --allow-env=PORT --allow-net=127.0.0.1 main.ts",
+      "Run": "run --allow-env=PORT,HOST --allow-net=127.0.0.1 main.ts",
       "Create": "deno check main.ts",
       "Actions": {},
       "Files": {
         "deno.json": "{}",
-        "main.ts": "Deno.serve({hostname:\"127.0.0.1\",port:Number(Deno.env.get(\"PORT\"))},()=>new Response(\"Ready\"))"
+        "main.ts": "Deno.serve({hostname:Deno.env.get(\"HOST\")??\"127.0.0.1\",port:Number(Deno.env.get(\"PORT\"))},()=>new Response(\"Ready\"))"
       },
       "Env": {}
     },
@@ -666,7 +666,7 @@
       "Create": "bun --version",
       "Actions": {},
       "Files": {
-        "index.ts": "Bun.serve({hostname:\"127.0.0.1\",port:Number(process.env.PORT),fetch:()=>new Response(\"Ready\")})"
+        "index.ts": "Bun.serve({hostname:process.env.HOST??\"127.0.0.1\",port:Number(process.env.PORT),fetch:()=>new Response(\"Ready\")})"
       },
       "Env": {}
     }

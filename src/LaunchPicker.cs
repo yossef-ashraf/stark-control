@@ -66,12 +66,12 @@ internal partial class LaunchPicker : Window
             return n;
         }
         int enabled = Show(Ready), blocked = Show(Blocked);
-        ReadyHeading.Text = $"Ready to start   ·   {enabled}";
-        BlockedHeading.Text = $"Needs attention   ·   {blocked}";
+        ReadyHeading.Text = Appearance.Rtl ? $"جاهز للتشغيل · {enabled}" : $"Ready to start   ·   {enabled}";
+        BlockedHeading.Text = Appearance.Rtl ? $"يحتاج مراجعة · {blocked}" : $"Needs attention   ·   {blocked}";
         ReadyCard.Visibility = ReadyHeading.Visibility = enabled > 0 ? Visibility.Visible : Visibility.Collapsed;
         BlockedCard.Visibility = BlockedHeading.Visibility = blocked > 0 ? Visibility.Visible : Visibility.Collapsed;
         NoResults.Visibility = enabled + blocked == 0 ? Visibility.Visible : Visibility.Collapsed;
-        SelectButton.Content = query.Length > 0 ? "Select visible" : "Select all";
+        SelectButton.Content = Appearance.T(query.Length > 0 ? "Select visible" : "Select all");
         SelectButton.IsEnabled = enabled > 0;
         Viewport.ScrollToTop(); Count();
     }
@@ -83,6 +83,11 @@ internal partial class LaunchPicker : Window
         if (hidden > 0) CountLabel.Text += $" · {hidden} hidden";
         ActionButton.IsEnabled = ClearButton.IsEnabled = n > 0;
         ActionButton.Content = n < 2 ? "Start project" : $"Start {n} projects";
+        if (Appearance.Rtl)
+        {
+            CountLabel.Text = $"المشاريع المحددة · {n}" + (hidden > 0 ? $" · المخفية {hidden}" : "");
+            ActionButton.Content = n == 1 ? "تشغيل المشروع" : $"تشغيل المشاريع ({n})";
+        }
     }
     void SelectAll(object sender, RoutedEventArgs e) { foreach (var row in rows.Where(x => x.Check.Visibility == Visibility.Visible)) row.Check.IsChecked = true; }
     void Clear(object sender, RoutedEventArgs e) { foreach (var row in rows) row.Check.IsChecked = false; }
@@ -91,15 +96,17 @@ internal partial class LaunchPicker : Window
         if (group) foreach (var row in rows) row.Project.InGroup = row.Check.IsChecked == true;
         DialogResult = true;
     }
-    internal static void CheckTools(Service service, Project root)
+    internal static void CheckTools(Service service, Project root, bool ownRestart = false)
     {
         var pkg = service.Package;
-        var tool = pkg.Framework switch { "next" => "next", "vite" => "vite", "@nestjs/core" => "nest", _ => null };
+        if (!pkg.Native && Runner.Find(pkg.Manager + ".cmd", pkg.NodeFolder) == null && Runner.Find(pkg.Manager + ".exe", pkg.NodeFolder) == null)
+            throw new IOException("Cannot find " + pkg.Manager + " on PATH.");
+        var tool = pkg.Framework switch { "next" => "next", "vite" => "vite", "react" or "vue" or "svelte" when pkg.UsesVite(service.Script) => "vite", "@nestjs/core" => "nest", _ => null };
         if (tool == null) return;
         bool Installed(string directory) => File.Exists(Path.Combine(directory, "node_modules", ".bin", tool + ".cmd"));
         if (!Installed(pkg.Folder) && !Installed(root.Folder) && !File.Exists(Path.Combine(pkg.Folder, ".pnp.cjs")))
             throw new Exception($"Install dependencies to use {tool}.");
-        if (tool != "next") return;
+        if (tool != "next" || ownRestart) return;
         var path = Path.Combine(pkg.Folder, ".next", "dev", "lock");
         if (!File.Exists(path)) return;
         try { using var probe = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None); }

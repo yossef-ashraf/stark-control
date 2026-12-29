@@ -4,7 +4,7 @@ static class StaticServer
     public static string Prepare(Project site, int port)
     {
         string root = Path.GetFullPath(site.Folder).Replace('\\', '/');
-        if (!Regex.IsMatch(root, @"\A[A-Za-z]:/[\p{L}\p{N} _./()\-]+\z")) throw new IOException("Unsupported static site path.");
+        if (!Regex.IsMatch(root, @"\A[A-Za-z]:/[\p{L}\p{N} _./()+&\-]+\z")) throw new IOException("Unsupported static site path.");
         var prefix = Path.Combine(Inventory.Home, "runtime", site.Runtime.ToLowerInvariant() + "-" + port);
         Directory.CreateDirectory(Path.Combine(prefix, "logs"));
         Directory.CreateDirectory(Path.Combine(prefix, "temp"));
@@ -28,6 +28,9 @@ static class StaticServer
                 image/webp webp;
                 image/x-icon ico;
                 font/woff2 woff2;
+                font/woff woff;
+                application/manifest+json webmanifest;
+                application/wasm wasm;
               }
               server {
                 listen 127.0.0.1:{{port}};
@@ -35,7 +38,7 @@ static class StaticServer
                 index index.html;
                 location ~* "/(?:\.|node_modules/|vendor/)" { return 404; }
                 location = / { try_files /index.html =404; }
-                location ~* "\.(html?|css|m?js|png|jpg|jpeg|svg|webp|ico|woff2)$" { try_files $uri =404; }
+                location ~* "\.(html?|css|m?js|png|jpg|jpeg|svg|webp|ico|woff2?|webmanifest|wasm)$" { try_files $uri =404; }
                 location / { return 404; }
               }
             }
@@ -50,7 +53,7 @@ static class StaticServer
                 bind 127.0.0.1
                 root * "{{root}}"
                 @private path_regexp hidden (?i)/(\.|node_modules/|vendor/)
-                @asset path_regexp files (?i)^/$|\.(html?|css|m?js|png|jpg|jpeg|svg|webp|ico|woff2)$
+                @asset path_regexp files (?i)^/$|\.(html?|css|m?js|png|jpg|jpeg|svg|webp|ico|woff2?|webmanifest|wasm)$
                 route {
                     respond @private 404
                     file_server @asset
@@ -61,7 +64,7 @@ static class StaticServer
         if (site.Runtime == "Apache")
         {
             var modules = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(site.RuntimePath)!, "..", "modules")).Replace('\\', '/');
-            if (!Regex.IsMatch(modules, @"\A[A-Za-z]:/[\p{L}\p{N} _./()\-]+\z")) throw new IOException("Unsupported Apache module path.");
+            if (!Regex.IsMatch(modules, @"\A[A-Za-z]:/[\p{L}\p{N} _./()+&\-]+\z")) throw new IOException("Unsupported Apache module path.");
             config = $$"""
                 Listen 127.0.0.1:{{port}}
                 ServerName 127.0.0.1
@@ -82,7 +85,7 @@ static class StaticServer
                     AllowOverride None
                     Options None
                     Require all granted
-                    <FilesMatch "(?i)^(?!.*\.(html?|css|m?js|png|jpg|jpeg|svg|webp|ico|woff2)$)">
+                    <FilesMatch "(?i)^(?!.*\.(html?|css|m?js|png|jpg|jpeg|svg|webp|ico|woff2?|webmanifest|wasm)$)">
                         Require all denied
                     </FilesMatch>
                 </Directory>
@@ -90,7 +93,7 @@ static class StaticServer
                     Require all denied
                 </LocationMatch>
                 """;
-            File.WriteAllText(Path.Combine(prefix, "stark.types"), "text/html html htm\ntext/css css\napplication/javascript js mjs\nimage/png png\nimage/jpeg jpg jpeg\nimage/svg+xml svg\n");
+            File.WriteAllText(Path.Combine(prefix, "stark.types"), "text/html html htm\ntext/css css\napplication/javascript js mjs\nimage/png png\nimage/jpeg jpg jpeg\nimage/svg+xml svg\nfont/woff woff\nfont/woff2 woff2\napplication/wasm wasm\napplication/manifest+json webmanifest\n");
         }
         File.WriteAllText(Path.Combine(prefix, "stark.conf"), config);
         return prefix;

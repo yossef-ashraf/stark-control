@@ -8,6 +8,11 @@ static class Notice
 {
     public static readonly System.Collections.ObjectModel.ObservableCollection<string> History = [];
     static Brush Brush(string hex) => (Brush)new BrushConverter().ConvertFromString(Appearance.Color(hex))!;
+    internal static string Preview(string text)
+    {
+        var safe = Regex.Replace(text, @"(?i)(password|secret|token|api[_-]?key|authorization|private key)(\s*[:=]\s*|\s+).*$", "$1=[hidden]", RegexOptions.Multiline);
+        return Regex.Replace(safe, @"://[^/\s]+@", "://[hidden]@");
+    }
     static string Record(string kind, string text)
     {
         var safe = Regex.Replace(text, @"(?im)^.*(password|secret|token|api[_-]?key|authorization|private key|://[^/ ]+@).*$", "[sensitive line hidden]");
@@ -22,6 +27,7 @@ static class Notice
         var question = buttons != MessageBoxButton.OK;
         var error = icon == MessageBoxImage.Error;
         var safe = Record(question ? "Confirm" : title, message);
+        if (question) safe = Preview(message);
         var panel = new StackPanel { Margin = new Thickness(22) };
         var dialog = new Window
         {
